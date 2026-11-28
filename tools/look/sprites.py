@@ -1,6 +1,6 @@
-"""Remaster art for the bits Taz's spin throws: a lit dust puff (replaces resTex/cloudgrey), a faceted rock chunk
-(replaces resTex/crumb), and the flowers and leaves torn from plants, rendered from the same 3D models as the Remaster's
-flower beds in each original's colours. Original procedural work. usage: python3 tools/look/sprites.py <out dir> [preview.png]"""
+"""Remaster art for the bits Taz's spin throws: a soft dust cloud (replaces resTex/cloudgrey), a faceted rock chunk
+(replaces resTex/crumb), and the flowers and leaves torn from plants in each original's colours (cartoon flowers with
+four or five round petals; leaves rendered from the Remaster's 3D leaf model). Original procedural work. usage: python3 tools/look/sprites.py <out dir> [preview.png]"""
 import os, sys
 import numpy as np
 from PIL import Image
@@ -18,30 +18,103 @@ def blur(a, n):
     return a
 
 
-def puff(n=256, seed=3):
+def smooth(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def fbm(n, rng, octaves=5):
+    out = np.zeros((n, n)); amp = 1.0; tot = 0
+    for o in range(octaves):
+        k = 4 * 2 ** o
+        g = rng.standard_normal((k + 1, k + 1))
+        im = np.asarray(Image.fromarray(g.astype(np.float32)).resize((n, n), Image.BICUBIC))
+        out += amp * im; tot += amp; amp *= 0.5
+    return out / tot
+
+
+def shade(h, scale):
+    gy, gx = np.gradient(h * scale)
+    nrm = np.dstack([-gx, -gy, np.ones_like(h)]); nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
+    return nrm
+
+
+def gauss(a, sigma):
+    n = a.shape[0]; f = np.fft.fftfreq(n)
+    k = np.exp(-2 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    return np.real(np.fft.ifft2(np.fft.fft2(a) * k))
+
+
+def puff(n=512, seed=4):
+    """A soft billowing dust cloud filling the card: round billows melted together, a lit top, a shaded underside, wispy edge."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
-    h = np.zeros((n, n))
-    lobes = []
-    for _ in range(16):  # a lumpy cluster, wider than tall, with small lobes round the edge
-        a = rng.uniform(0, 2 * np.pi); d = rng.uniform(0, 0.55) ** 0.8
-        lobes.append((0.9 * d * np.cos(a) * 0.9, 0.62 * d * np.sin(a) + 0.08, rng.uniform(0.14, 0.34) * (1.1 - 0.5 * d)))
-    for cx, cy, r in lobes:
-        d2 = (x - cx) ** 2 + (y - cy) ** 2
-        h = np.maximum(h, np.sqrt(np.maximum(r * r - d2, 0)) * 1.0)
-    h = blur(h, 4)
-    mask = np.clip(h / 0.08, 0, 1)
-    gy, gx = np.gradient(h * n / 2)
-    nrm = np.dstack([-gx * 3.2, -gy * 3.2, np.ones_like(h)]); nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
+    billows = [(0, 0.04, 0.56)]
+    for i in range(8):  # a ring of billows round a big middle one, like the original's lobed outline
+        a = 2 * np.pi * (i + 0.3) / 8 + rng.uniform(-0.15, 0.15); d = rng.uniform(0.5, 0.56)
+        billows.append((d * np.cos(a), d * np.sin(a) * 0.82 + 0.05, rng.uniform(0.33, 0.4)))
+    for i in range(5):
+        a = rng.uniform(-np.pi, 0); d = rng.uniform(0.15, 0.35)  # bulges on the lit top
+        billows.append((d * np.cos(a), d * np.sin(a) - 0.05, rng.uniform(0.3, 0.38)))
+    hs = [r * np.sqrt(np.clip(1 - ((x - cx) ** 2 + (y - cy) ** 2) / (r * r), 0, 1)) for cx, cy, r in billows]
+    h = np.log(sum(np.exp(30 * hk) for hk in hs)) / 30 - np.log(len(hs)) / 30  # a soft union: billows melt into each other
+    h = gauss(np.clip(h, 0, None), 4)
+    env = np.clip(h / h.max(), 0, 1)
+    noise = fbm(n, rng)
+    dens = env + 0.15 * noise * smooth(0.5, 0.05, env) * smooth(0.02, 0.2, gauss(env, 12))  # wisps only at the edge
+    alpha = smooth(0.0, 0.6, dens) ** 0.6 * smooth(1.0, 0.9, np.maximum(np.abs(x), np.abs(y)))  # a wide feathered edge: stacked puffs blend into one cloud
+    nrm = shade(h + 0.004 * gauss(noise, 2), n / 2 * 0.7)
+    lam = nrm @ LIGHT
+    v = 0.62 + 0.38 * np.clip(0.55 + 0.45 * lam, 0, 1) ** 1.5  # soft wrapped light: smoke scatters into its shadow side
+    v *= 0.84 + 0.16 * smooth(0.95, -0.5, y)  # the underside in shadow
+    v *= 1 - 0.18 * np.clip((gauss(h, 10) - h) * 25, 0, 1)  # the folds between billows
+    g = np.clip(v * 1.04, 0, 1)
+    rgb = np.dstack([g * 0.98, g * 0.99, g])
+    return np.dstack([dds.to_srgb(rgb), alpha]).astype(np.float32)
+
+
+def flower(petal_rgb, petals=5, n=512, size=0.7, seed=1, middle=(1.0, 0.78, 0.12)):
+    """A cartoon flower seen from above: round petals overlapping round a domed middle, lit, with a dark rim."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    x, y = x / size, y / size
+    r = np.hypot(x, y); th = np.arctan2(y, x)
+    h = np.full((n, n), -1.0); tint = np.ones((n, n)); vein = np.zeros((n, n))
+    rot = rng.uniform(0, 2 * np.pi)
+    for k in range(petals):
+        a = rot + 2 * np.pi * k / petals + rng.uniform(-0.06, 0.06)
+        u = x * np.cos(a) + y * np.sin(a); w = -x * np.sin(a) + y * np.cos(a)  # along and across the petal
+        L = 1.0 * rng.uniform(0.94, 1.0)
+        t = u / L
+        W = (0.55 if petals <= 4 else 0.46) * (0.45 + 0.55 * np.clip(t, 0, 1))  # narrow foot, round wide tip
+        inside = np.clip(1 - ((t - 0.55) / 0.45) ** 2 - (w / W) ** 2, 0, 1)
+        tip = np.clip(1 - ((t - 0.55) / 0.45) ** 2, 0, 1)
+        hk = np.where(inside > 0, 0.05 + 0.10 * np.sqrt(inside) * (0.4 + 0.6 * tip) + 0.06 * t + 0.002 * k, -1)  # cupped, rising to the tip
+        top = hk > h
+        h = np.where(top, hk, h); tint = np.where(top, 0.72 + 0.4 * np.clip(t, 0, 1), tint)
+        vein = np.where(top, np.exp(-(w / 0.02) ** 2) * np.clip(t * 1.5, 0, 1) * (t < 0.8), vein)
+    mask = (h > -1).astype(float)
+    mid_r = 0.27
+    dome = np.clip(1 - (r / mid_r) ** 2, 0, 1)
+    bumps = np.clip(blur(rng.random((n, n)) > 0.985, 3) * 8, 0, 1)  # pollen dots
+    hm = 0.2 + 0.05 * np.sqrt(dome) + 0.004 * bumps * dome
+    inmid = dome > 0
+    h = np.where(inmid, hm, h); mask = np.maximum(mask, inmid)
+    hs = np.where(mask > 0, h, 0)
+    hs = blur(hs, 1)
+    nrm = shade(hs, n / 2 / size * 1.4)
     lam = np.clip(nrm @ LIGHT, 0, 1)
-    wrap = 0.5 + 0.5 * (nrm @ LIGHT)                 # soft terminator: smoke scatters light into its shadow side
-    shade = 0.22 + 0.78 * (0.45 * wrap + 0.55 * lam)
-    shade *= 0.72 + 0.28 * np.clip(1.4 - (y + 1) * 0.7, 0, 1)  # darker underside
-    shade = np.clip(shade * 1.08, 0, 1)
-    alpha = np.clip(mask * 1.15, 0, 1) ** 1.2
-    alpha *= np.clip(1 - np.maximum(np.abs(x), np.abs(y)) ** 8, 0, 1)
-    g = dds.to_srgb(shade)
-    return np.dstack([g, g, g, alpha]).astype(np.float32)
+    hv = LIGHT + [0, 0, 1]; hv /= np.linalg.norm(hv)
+    spec = np.clip(nrm @ hv, 0, 1) ** 30 * 0.25
+    ao = np.clip(1 - 6 * np.maximum(blur(hs, 6) - hs, 0), 0.55, 1)  # under the petal on top
+    base = np.where(inmid[..., None], np.asarray(middle) * (0.95 + 0.15 * dome[..., None]) * (1 - 0.3 * bumps[..., None]),
+                    np.asarray(petal_rgb) * tint[..., None] * (1 - 0.18 * vein[..., None]))
+    ring = np.exp(-((r - mid_r) / 0.025) ** 2)[..., None]
+    rgb = base * (0.35 + 0.75 * lam)[..., None] * ao[..., None] * (1 - 0.2 * ring) + spec[..., None]
+    soft = blur(mask, 2)
+    rgb *= (0.45 + 0.55 * smooth(0.5, 0.85, blur(mask, 3)))[..., None]  # dark rim
+    al = smooth(0.35, 0.65, soft)
+    return np.dstack([dds.to_srgb(np.clip(rgb, 0, 1)), al]).astype(np.float32)
 
 
 def crumb(n=128, seed=11):
@@ -122,15 +195,15 @@ def render(P, N, C, tilt, yaw=0.0, n=256, ss=2):
     return np.dstack([dds.to_srgb(rgb), al]).astype(np.float32)
 
 
-FLOWERS = {'flowerblue': 6, 'flowerpink': 6, 'fblu': 9, 'fred': 9, 'fpurp': 9, 'fgre': 9}  # petals: the hub's broad four-petal flowers get fewer
+FLOWERS = {'flowerblue': 4, 'flowerpink': 4, 'fblu': 5, 'fred': 5, 'fpurp': 5, 'fgre': 5}  # petals: the hub's flowers had four
 LEAVES = ('leafgreen', 'leafblue', 'leafpurple', 'leafred', 'leaftree')
-MIDDLE = np.array((0.95, 0.72, 0.12))
 
 
-def flower_sprite(name):
-    P, N, C = props3d.flower(np.zeros(3), 1.0, paint(name), MIDDLE, np.random.default_rng(5), petals=FLOWERS[name],
-                             rings=1 if FLOWERS[name] < 9 else 2)
-    return render(P, N, C, tilt=62, yaw=10)
+def half(im):
+    """512 to 256, averaging colour by coverage."""
+    n = im.shape[0] // 2
+    a = im[..., 3:]; c = (im[..., :3] * a).reshape(n, 2, n, 2, 3).mean((1, 3)); a = a.reshape(n, 2, n, 2, 1).mean((1, 3))
+    return np.dstack([c / np.maximum(a, 1e-6), a]).astype(np.float32)
 
 
 def leaf_sprite(name):
@@ -140,8 +213,8 @@ def leaf_sprite(name):
 
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
-    imgs = {"cloudgrey": puff(), "crumb": crumb()}
-    imgs.update({k: flower_sprite(k) for k in FLOWERS}); imgs.update({k: leaf_sprite(k) for k in LEAVES})
+    imgs = {"cloudgrey": half(puff()), "crumb": crumb()}
+    imgs.update({k: half(flower(paint(k), p)) for k, p in FLOWERS.items()}); imgs.update({k: leaf_sprite(k) for k in LEAVES})
     for name, im in imgs.items():
         dds.write_dxt(os.path.join(out, name + ".dds"), dds.mips(im) if name == "cloudgrey" else dds.mips(im, cut=0.5), b"DXT5")
     if len(sys.argv) > 2:

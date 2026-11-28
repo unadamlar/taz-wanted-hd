@@ -112,8 +112,9 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   alone: their flat art is lit signs, gameplay signs, posters, crates, effects, floor panels or models. The playable copy has these (2026-11-24).
   Candle flames stay the game's animated cards (3D would lose the flicker); burning crates and campfires are 2D sprites the look data can't reach.
   3D train smoke was built and reverted: the puffs are hidden in tunnels and cuttings, and the test camera could never show one to judge.
-- What Taz's spin throws (2026-11-28, branch `spinfx`): dust puffs, rock crumbs, and the flowers and leaves torn from plants get Remaster art, the flowers
-  rendered from the same 3D model as the department store's beds (`tools/look/sprites.py` into `<game>/taz-hd/look/sprites/`). Seen in the department store's
+- What Taz's spin throws (2026-11-28, branch `spinfx`): dust puffs, rock crumbs, and the flowers and leaves torn from plants get Remaster art. User, same day:
+  the first flowers (rendered from the beds' 3D model) were too big and read as ten-pointed stars, and the dust was weak; now flowers have four or five round
+  petals at 70% of the card and the dust is a soft cloud filling the card (`tools/look/sprites.py` into `<game>/taz-hd/look/sprites/`). Seen in the department store's
   beds; the leaves and the Taz hub's flowers use the same path but were not seen thrown. In the playable copy (8fd8767).
 - For the user to judge in the west: the game's painted canyon stripes are kept on its own shapes. The zoo's rebuilt 3D rock would add depth but replace them,
   and the choice carries to ghost town, goldmine, Grand Canyon and westboss.
