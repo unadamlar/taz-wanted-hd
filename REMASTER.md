@@ -256,7 +256,6 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
 - Fixed 2026-11-25 (`extracted/look/reports/step7/fixes/`): rules pages lost their HD and Remaster art after a resolution change (textures that
   survive a Reset now keep their replacements), and the map's Video preview now gets the Remaster pass. Not checked: the preview without MSAA, in
   maps other than Ghost Town's, or through a resolution change while it plays (it should fall back to HD).
-- The middle of Taz's back is still dark in the zoo when the sun is behind him.
 - The fade for scenery by the camera is not checked in motion, and the water only along one run beside the moat. A sprite
   closer to the camera than fading scenery may draw behind it.
 - With the camera pressed against the end of the moat, a few frames show a flat green patch and the moat wall. Cause unknown.
@@ -290,9 +289,10 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
   a full `tools/package.sh` run, a world piece first seen after the merge is built, a world buffer rewritten mid-scene.
 - At level 0, 3.9% of pixels differ from the D3D8 build by more than 16 levels, on thin edges and foliage. It looks
   the same side by side; the cause is not isolated.
-- Zoo art: rock colour is flat up close and the moss on its ledges looks like green shards. Buildings keep their low-poly
-  shapes and the ice detail is subtle. The elephant keeps its low-poly blob shape under its new hide. The water bed barely
-  reads.
+- Zoo art fixed 2026-11-28 (`extracted/look/reports/step8/zoofix/`, data `extracted/look/zoofix/v2`, elephant `extracted/look/zoofix/meshes`):
+  cliffs have their own rock colour and soft moss cushions, the elephant is a modelled one (`tools/elephant.py`), the moat bed shows through the water,
+  the ice has more grain, and a warm fill keeps Taz's back readable with the sun behind him. In the playable copy (backup `play-backup-2026-11-28-zoo`).
+  Still open: the buildings (watchtower, kennel, ice palace, aquarium castle, temple gate) keep their low-poly shapes.
 - Planet X: the red planet under the dome keeps its low-poly shape, craters and white crosses. Door shadows don't follow a door while it
   swings open. Coming back from it reloads the hub's look, a pause of about 0.5 s in the zoo.
 - The elephant's hide goes on any untextured character's mid-grey parts. An 18-leg walk found only the elephant, but did
