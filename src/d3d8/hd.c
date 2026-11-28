@@ -213,8 +213,16 @@ static IDirect3DTexture9 *named_tex(hd_dev d, const char *name)
     return texs[ntexs++].t = load_dds(d, path);
 }
 
-// The bits Taz's spin throws are CPU-projected cards: dust puffs and rock crumbs get lit, high-resolution art in the Remaster look.
+// The bits Taz's spin throws are CPU-projected cards: dust puffs, rock crumbs and the flowers and leaves torn from plants
+// get lit, high-resolution art in the Remaster look (tools/look/sprites.py).
 // The game binds a texture once and draws many cards, so ours stays until the next draw of anything else puts the game's back.
+static const struct { unsigned long long hash; const char *name; } sprites[] = {
+    {0xdef17f3bdc9bb1c5ULL, "@cloudgrey"},  {0xb6e46f06a623f415ULL, "@crumb"},     {0x4f3c8240c31948e9ULL, "@flowerblue"},
+    {0xd31a7436bc5e7d95ULL, "@flowerpink"}, {0x2fd951869b71c907ULL, "@fblu"},      {0x410c1f063b22215fULL, "@fred"},
+    {0x7a0c13688716d3abULL, "@fpurp"},      {0xccabde797b598cedULL, "@fgre"},      {0x952dc27f145923c5ULL, "@leafgreen"},
+    {0x13d42812092bdff7ULL, "@leafblue"},   {0x330ff91d3430e5d5ULL, "@leafpurple"}, {0xffbc85f34b1c516dULL, "@leafred"},
+    {0xe1f61ee0d7694489ULL, "@leaftree"},
+};
 static IDirect3DBaseTexture9 *sprite_old;
 void hd_sprite_restore(hd_dev d)
 {
@@ -226,7 +234,9 @@ void hd_sprite_restore(hd_dev d)
 
 void hd_sprite_swap(hd_dev d, unsigned long long hash)
 {
-    const char *name = hash == 0xdef17f3bdc9bb1c5ULL ? "@cloudgrey" : hash == 0xb6e46f06a623f415ULL ? "@crumb" : NULL;
+    const char *name = NULL;
+    for (size_t i = 0; i < sizeof sprites / sizeof *sprites; i++)
+        if (sprites[i].hash == hash) name = sprites[i].name;
     if (!name || sprite_old) return;
     IDirect3DTexture9 *t = named_tex(d, name);
     if (!t) return;
