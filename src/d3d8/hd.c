@@ -1640,13 +1640,14 @@ void hd_char_end(hd_dev d)
     IDirect3DDevice9_SetPixelShader(d, NULL);
 }
 
-void hd_glow_begin(hd_dev d, float scale, float strength)
+void hd_glow_begin(hd_dev d, float scale, float strength, float ribbon)
 {
-    float k[4] = { scale, strength, lv.glow_add, 0 };
+    float add = ribbon > 0 ? ribbon : lv.glow_add;
+    float k[4] = { scale, strength, add, ribbon };
     IDirect3DDevice9_SetPixelShaderConstantF(d, 25, k, 1);
     IDirect3DDevice9_SetPixelShader(d, p_glow);
     IDirect3DDevice9_SetRenderState(d, D3DRS_SRCBLEND, D3DBLEND_ONE);
-    IDirect3DDevice9_SetRenderState(d, D3DRS_DESTBLEND, lv.glow_add > 0 ? D3DBLEND_ONE : D3DBLEND_INVSRCCOLOR);
+    IDirect3DDevice9_SetRenderState(d, D3DRS_DESTBLEND, add > 0 ? D3DBLEND_ONE : D3DBLEND_INVSRCCOLOR);
 }
 
 void hd_glow_end(hd_dev d, unsigned long dest_blend)

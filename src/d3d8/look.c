@@ -487,16 +487,19 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     // Replacements are opaque: they only need drawing before what blends over them. Flushed at every other draw,
     // a bed of flowers interleaved with its stems paid a state save per flower (3 ms for 176).
     if (blend) hd_solid_flush(d);
-    // The tutorial book's halo is one big alpha-blended quad of the ribbon's texture: it is what hazes the view up close.
-    UINT64 sprite = api == 2 && blend && src == D3DBLEND_SRCALPHA && dst == D3DBLEND_INVSRCALPHA ? textures_bound_hash(0) : 0;
-    int halo = sprite == 0x78c161107296791dULL || sprite == 0x23416f5ebf5678ffULL;
-    if (halo || (blend && src == D3DBLEND_SRCALPHA && dst == D3DBLEND_ONE && textures_bound(0) && (op == D3DTOP_MODULATE || op == D3DTOP_MODULATE2X))) {
+    int additive = blend && src == D3DBLEND_SRCALPHA && dst == D3DBLEND_ONE && textures_bound(0) && (op == D3DTOP_MODULATE || op == D3DTOP_MODULATE2X);
+    // The tutorial book: its ribbon is additive strips of this texture, its halo one big alpha-blended quad of it. The halo is
+    // what hazes the view up close, so it goes; the ribbon is added as the game adds it, which gives it HD's weight.
+    UINT64 sprite = additive || (api == 2 && blend && src == D3DBLEND_SRCALPHA && dst == D3DBLEND_INVSRCALPHA) ? textures_bound_hash(0) : 0;
+    int ribbon = sprite == 0x78c161107296791dULL || sprite == 0x23416f5ebf5678ffULL;
+    if (ribbon && !additive) return 1;
+    if (additive) {
         quick_restore(dev);
         if (!hd_additions_done()) { // sprites go over the finished world
             if (hd_prepass_needed()) prepass(dev);
             hd_additions(d), merge_state_changed();
         }
-        hd_glow_begin(d, op == D3DTOP_MODULATE2X ? 2 : 1, halo ? 0.3f : 1.7f);
+        hd_glow_begin(d, op == D3DTOP_MODULATE2X ? 2 : 1, 1.7f, ribbon);
         glowing = dst;
         return 0;
     }
