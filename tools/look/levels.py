@@ -874,6 +874,9 @@ LEVELS["icedome"]["clusters"] = ((tuple(f"icedome/textures/{n}" for n in ("snowx
 # The same firs and icicles where the race and the zoo hub's ice gate use that paint (user, 2026-11-25: "they should go to other levels too").
 LEVELS["rcicedome"]["clusters"] = tuple((tuple(p.replace("icedome/", "rcicedome/", 1) for p in pats), kind) for pats, kind in LEVELS["icedome"]["clusters"])
 LEVELS["zoohub"]["clusters"] = ((("zoohub/textures/snowxmas0[1-7]",), "pine"),)
+# Moat bed readable through the water, ice with more grain and relief, a warm fill so Taz's back isn't a dark disc against the sun.
+LEVELS["zoohub"].update(water_clarity=0.92, tints={"water_bed": (1.3, 1.1, 0.85)}, char_fill=(0.22, 0.2, 0.2),
+                        tiles=dict(ZOO_TILES, d_ice=dict(ZOO_TILES["d_ice"], detail=0.3, normal=0.9)))
 # The menu's right-hand lawn is flat two-tone paint the ground rule missed: lawn material and grass like the left one.
 LEVELS["frontend"]["rules"] += [("frontend/textures/grass_new*", "ground"), ("frontend/textures/tazfern05*", "ground")]
 # Reimagined 3D in place of flat cards: the safari's spiky star plants and zigzag roof fringes, city boss's red truss and mesh tube panels,
