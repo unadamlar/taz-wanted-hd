@@ -33,7 +33,7 @@ float4 MWEIGHT2  : register(c23);
 float4 CHARK     : register(c24);   // characters: texture on, colour on, scale, as the game's stage 0
 float4 EMIT      : register(c26);   // glow: strength, lo, 1 / (hi - lo); w: baked-light exponent, 0 keeps vertex colours
 float4 HOLD      : register(c28);   // x: how much painted surfaces keep their colour through the tone curve; y exposure, z contrast, w lowest shadowed height
-float4 UNBAKE    : register(c29);   // x: how much of the baked light's tint a night level keeps
+float4 UNBAKE    : register(c29);   // x: how much of the baked light's tint a night level keeps; y: how much held paint is shaded as paint
 float4 LGRID     : register(c27);   // lights: grid x0, z0, 1 / cell, 1 if the level has any
 
 float4 NEAR      : register(c32);   // x: 1 in the blended near pass; y: 1 keep far side, -1 keep near side
@@ -314,7 +314,8 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
         // Below HOLD.w the doors' shadows would only streak down the outside of the planet.
         float sh = i.wp.y > HOLD.w ? sun_shadow(i.wp.xyz, vpos) : 1;
         float light = (0.62 + 0.6 * saturate(dot(nor, SUN.xyz))) * lerp(0.62, 1, sh) * ao;
-        c = lerp(c, held(albedo) * light + shade(0, nor, i.wp.xyz, vpos, ao, spec), HOLD.x);
+        // UNBAKE.y: how much of the light shades the paint itself. Scaled after the hold, white paint sits on the curve's flat top and stays white in shadow.
+        c = lerp(c, held(albedo * lerp(1, light, UNBAKE.y)) * lerp(light, 1, UNBAKE.y) + shade(0, nor, i.wp.xyz, vpos, ao, spec), HOLD.x);
     }
     if (EMIT.x > 0) { // lit windows and signs
         float t = saturate((dot(tex.rgb, float3(0.3, 0.59, 0.11)) - EMIT.y) * EMIT.z);

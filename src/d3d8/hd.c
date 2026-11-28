@@ -44,7 +44,7 @@ struct target { IDirect3DTexture9 *t; IDirect3DSurface9 *s; UINT w, h; };
 
 static struct level {
     float sun[3], sun_col[3], sky[3], ground[3], soft, ao_radius, ao_strength, fog[3], fog_start, fog_end;
-    float exposure, bloom_t, bloom_s, sat, contrast, water_h, water[3], clarity, fade0, fade1, sky_scale, unbake, unbake_keep, char_fill[3], char_keep, char_lamp, hold, shadow_y, glow_add, desat;
+    float exposure, bloom_t, bloom_s, sat, contrast, water_h, water[3], clarity, fade0, fade1, sky_scale, unbake, unbake_keep, char_fill[3], char_keep, char_lamp, hold, shadow_y, glow_add, desat, hold_shade;
 } lv;
 
 static int scene_no = -1;
@@ -242,7 +242,7 @@ static void read_ini(void)
         K("fog_color", fog, 3), K("fog_start", fog_start, 1), K("fog_end", fog_end, 1), K("exposure", exposure, 1),
         K("bloom_threshold", bloom_t, 1), K("bloom_strength", bloom_s, 1), K("saturation", sat, 1), K("contrast", contrast, 1),
         K("water_height", water_h, 1), K("water_color", water, 3), K("water_clarity", clarity, 1),
-        K("grass_fade_start", fade0, 1), K("grass_fade_end", fade1, 1), K("sky_scale", sky_scale, 1), K("unbake", unbake, 1), K("unbake_keep", unbake_keep, 1), K("char_fill", char_fill, 3), K("char_keep", char_keep, 1), K("char_lamp", char_lamp, 1), K("hold", hold, 1), K("shadow_floor", shadow_y, 1), K("glow_add", glow_add, 1), K("desaturate", desat, 1),
+        K("grass_fade_start", fade0, 1), K("grass_fade_end", fade1, 1), K("sky_scale", sky_scale, 1), K("unbake", unbake, 1), K("unbake_keep", unbake_keep, 1), K("char_fill", char_fill, 3), K("char_keep", char_keep, 1), K("char_lamp", char_lamp, 1), K("hold", hold, 1), K("shadow_floor", shadow_y, 1), K("glow_add", glow_add, 1), K("desaturate", desat, 1), K("hold_shade", hold_shade, 1),
     };
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
@@ -856,7 +856,7 @@ static void ps_constants(hd_dev d)
     memcpy(c[15], lv.water, 12);
     IDirect3DDevice9_SetPixelShaderConstantF(d, 0, c[0], 16);
     float lit[3][4] = { { light_grid[0], light_grid[1], light_grid[2], light_grid[3] }, { lv.hold, lv.exposure, lv.contrast * 1.26f, lv.shadow_y + origin[1] },
-                        { lv.unbake_keep, 0, 0, 0 } }; // c27 lights, c28 hold, c29 unbake (the world's; characters overwrite them)
+                        { lv.unbake_keep, lv.hold_shade, 0, 0 } }; // c27 lights, c28 hold, c29 unbake (the world's; characters overwrite them)
     IDirect3DDevice9_SetPixelShaderConstantF(d, 27, lit[0], 3);
 }
 
