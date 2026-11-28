@@ -114,7 +114,7 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   3D train smoke was built and reverted: the puffs are hidden in tunnels and cuttings, and the test camera could never show one to judge.
 - What Taz's spin throws (2026-11-28, branch `spinfx`): dust puffs, rock crumbs, and the flowers and leaves torn from plants get Remaster art, the flowers
   rendered from the same 3D model as the department store's beds (`tools/look/sprites.py` into `<game>/taz-hd/look/sprites/`). Seen in the department store's
-  beds; the leaves and the Taz hub's flowers use the same path but were not seen thrown. Not in the user's playable copy.
+  beds; the leaves and the Taz hub's flowers use the same path but were not seen thrown. In the playable copy (8fd8767).
 - For the user to judge in the west: the game's painted canyon stripes are kept on its own shapes. The zoo's rebuilt 3D rock would add depth but replace them,
   and the choice carries to ghost town, goldmine, Grand Canyon and westboss.
 - For the user to judge in the city levels: real paint replaces baked colour (store's blue, museum's pink floor, construction huts teal to yellow).
