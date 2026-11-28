@@ -885,3 +885,12 @@ LEVELS["frontend"].update(tiles=TAZHUB_TILES, detail=_F(TAZHUB_DETAIL) + [("fron
                           card_models=(("frontend/textures/fgre", "flower"), ("frontend/textures/safarifruitree12", "leaf")),
                           clusters=((("frontend/textures/pestfront02",), "turf"),))
 LEVELS["frontend"]["rules"] = LEVELS["frontend"]["rules"][:1] + [("frontend/textures/tazfern0[2346]*", "lawn")] + LEVELS["frontend"]["rules"][1:]
+
+# The title island's two trees (user, 2026-11-28: "the trees look weird", grass on top): their layered canopies had been ruled lawn and
+# ground, so they drew as turf mounds with grass. Built as trees like the zoo's; the fruit texture is only on a tree, so it names them.
+# Poster paint is held here, and the tone curve's desaturation turned its orange salmon; held whites fed the bloom until the clock went white.
+LEVELS["frontend"].update(out="menufix/pass1", desaturate=0.0,
+                          trees=("frontend/textures/safarifruitree12",) + tuple(f"frontend/textures/{n}" for n in ("tazwood0[23]a", "tazfern05*", "tazfern02")),
+                          materials=LEVELS["frontend"]["materials"] + ("bark", "leaves", "leaf_core"),
+                          card_models=(("frontend/textures/fgre", "flower"),))
+LEVELS["frontend"]["look"]["grade"]["bloom"] = 0.0
