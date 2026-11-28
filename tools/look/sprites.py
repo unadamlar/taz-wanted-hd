@@ -73,13 +73,14 @@ def puff(n=512, seed=4):
     return np.dstack([dds.to_srgb(rgb), alpha]).astype(np.float32)
 
 
-def flower(petal_rgb, petals=5, n=512, size=0.7, seed=1, middle=(1.0, 0.78, 0.12)):
-    """A cartoon flower seen from above: round petals overlapping round a domed middle, lit, with a dark rim."""
+def flower(petal_rgb, petals=5, n=512, size=0.7, seed=1, middle=(0.88, 0.62, 0.1)):
+    """A cartoon flower seen from above: round petals overlapping round a domed middle, matte like a real petal (soft
+    light, fine lines and grain along each petal, no shine), with a dark rim."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
     x, y = x / size, y / size
     r = np.hypot(x, y); th = np.arctan2(y, x)
-    h = np.full((n, n), -1.0); tint = np.ones((n, n)); vein = np.zeros((n, n))
+    h = np.full((n, n), -1.0); tint = np.ones((n, n)); vein = np.zeros((n, n)); lines = np.zeros((n, n))
     rot = rng.uniform(0, 2 * np.pi)
     for k in range(petals):
         a = rot + 2 * np.pi * k / petals + rng.uniform(-0.06, 0.06)
@@ -93,6 +94,7 @@ def flower(petal_rgb, petals=5, n=512, size=0.7, seed=1, middle=(1.0, 0.78, 0.12
         top = hk > h
         h = np.where(top, hk, h); tint = np.where(top, 0.72 + 0.4 * np.clip(t, 0, 1), tint)
         vein = np.where(top, np.exp(-(w / 0.02) ** 2) * np.clip(t * 1.5, 0, 1) * (t < 0.8), vein)
+        lines = np.where(top, (0.5 + 0.5 * np.cos(9 * np.pi * w / W)) ** 3 * np.clip(1.2 - t, 0, 1), lines)  # fine lines fanning out from the foot
     mask = (h > -1).astype(float)
     mid_r = 0.27
     dome = np.clip(1 - (r / mid_r) ** 2, 0, 1)
@@ -102,15 +104,17 @@ def flower(petal_rgb, petals=5, n=512, size=0.7, seed=1, middle=(1.0, 0.78, 0.12
     h = np.where(inmid, hm, h); mask = np.maximum(mask, inmid)
     hs = np.where(mask > 0, h, 0)
     hs = blur(hs, 1)
-    nrm = shade(hs, n / 2 / size * 1.4)
-    lam = np.clip(nrm @ LIGHT, 0, 1)
-    hv = LIGHT + [0, 0, 1]; hv /= np.linalg.norm(hv)
-    spec = np.clip(nrm @ hv, 0, 1) ** 30 * 0.25
+    nrm = shade(hs, n / 2 / size * 0.9)  # flatter than the shape: a balloon's strong shading reads as plastic
+    light = 0.4 + 0.65 * np.clip(0.5 + 0.5 * (nrm @ LIGHT), 0, 1) ** 1.3
+    grain = gauss(fbm(n, rng), 1)
     ao = np.clip(1 - 6 * np.maximum(blur(hs, 6) - hs, 0), 0.55, 1)  # under the petal on top
     base = np.where(inmid[..., None], np.asarray(middle) * (0.95 + 0.15 * dome[..., None]) * (1 - 0.3 * bumps[..., None]),
-                    np.asarray(petal_rgb) * tint[..., None] * (1 - 0.18 * vein[..., None]))
+                    np.asarray(petal_rgb) * tint[..., None] * (1 - 0.18 * vein[..., None]) * (1 - 0.08 * lines[..., None]))
+    base = base * (1 + 0.08 * grain[..., None])
+    grey = base @ [0.3, 0.59, 0.11]
+    base = 0.8 * (0.85 * base + 0.15 * grey[..., None])  # toned down from the original card's full brightness
     ring = np.exp(-((r - mid_r) / 0.025) ** 2)[..., None]
-    rgb = base * (0.35 + 0.75 * lam)[..., None] * ao[..., None] * (1 - 0.2 * ring) + spec[..., None]
+    rgb = base * light[..., None] * ao[..., None] * (1 - 0.2 * ring)
     soft = blur(mask, 2)
     rgb *= (0.45 + 0.55 * smooth(0.5, 0.85, blur(mask, 3)))[..., None]  # dark rim
     al = smooth(0.35, 0.65, soft)
