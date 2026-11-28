@@ -431,9 +431,40 @@ def blender_main(argv):
         tri_props = 0
         for i, ((lo, hi), foot) in enumerate(planned):
             at, trunk_r = foot or (None, None)
-            tr, can = kit.tree_from_bbox(lo, hi, SCALE, at=at, trunk_r=trunk_r, seed=i, name=f"kit_tree_{i:02d}", coll=props)
+            tr, can = kit.tree_from_bbox(lo, hi, SCALE, at=at, spread=L.get("tree_spread", 0.72), trunk_r=trunk_r, seed=i, name=f"kit_tree_{i:02d}", coll=props)
             tri_props += kit.tri_count(tr) + kit.tri_count(can)
         stats["trees"] = len(trees)
+
+        # 1a. crowns: a big tree's blob canopy in paint it shares with lawns. The game can't hide it by texture, so it stays as the
+        # core, loses its grass, and gets a shell of leaf clumps over its surface.
+        crowns = 0
+        for ob in live if "crowns" in L else ():
+            m = named(ob, L["crowns"])
+            co, tv, tp = kit._world_tris(ob) if m.any() else (None, None, None)
+            for isl, lo, hi in kit.islands(ob, m) if m.any() else ():
+                ext = max(hi.x - lo.x, hi.y - lo.y)
+                if hi.z - lo.z < max(2.0, 0.25 * ext):  # flat or small: a lawn or a bank
+                    continue
+                im = np.zeros(len(m), bool)
+                im[isl] = True
+                hide_faces(ob, im)
+                t = co[tv[im[tp]]]
+                cen, mid = t.mean(1), np.array((lo + hi) / 2)
+                area = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1)
+                r = max(0.9, 0.09 * ext)
+                rng = np.random.default_rng(crowns)
+                picked = []
+                for k in rng.choice(len(cen), 4000, p=area / area.sum()):
+                    q = rng.dirichlet((1, 1, 1)) @ t[k]
+                    q = q - (q - mid) / max(np.linalg.norm(q - mid), 1e-6) * 0.3 * r  # sunk a little, so the clump wraps the surface
+                    if all(np.linalg.norm(q - o) > 1.15 * r for o in picked):
+                        picked.append(q)
+                R = max(ext, hi.z - lo.z) / 2
+                me = kit._canopy_mesh(f"kit_crown_{crowns:02d}", [(Vector(q), r * rng.uniform(0.85, 1.15)) for q in picked], R, rng,
+                                      int(35 * r * r), SCALE, (0.45 / R, 0.7 / R))
+                tri_props += kit.tri_count(kit._obj(f"kit_crown_{crowns:02d}", me, props))
+                crowns += 1
+        stats["crowns"] = crowns
 
         # 1b. palms: their flat frond stars become stems with leaflets
         ptris = []

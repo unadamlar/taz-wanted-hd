@@ -3,6 +3,7 @@ float4 TEXEL_SRC : register(c0);    // 1 / w, 1 / h of the source
 float4 BLOOM     : register(c1);    // threshold, knee, strength, exposure
 float4 GRADE     : register(c2);    // saturation, contrast, 1 = show only the blur, dimming
 float4 PROJ      : register(c3);    // view-space x, y from uv: x scale, y scale, ao radius, ao strength
+float4 FILM      : register(c4);    // x: how much the world is desaturated before the curve
 
 sampler2D SRC   : register(s0);
 sampler2D SRC2  : register(s1);
@@ -57,7 +58,7 @@ float4 ps_up(Quad i) : COLOR
 float3 film(float3 c, float world)
 {
     float l = dot(c, float3(0.2126, 0.7152, 0.0722));
-    c = lerp(l, c, 1 - 0.14 * world);
+    c = lerp(l, c, 1 - FILM.x * world);
     float3 x = saturate((log2(max(c, 0.0001) / 0.18) + 10) / 16.5) - 0.606;
     float3 k = 2.4 * x;
     float3 y = 0.5 + k / sqrt(1 + 4 * k * k);

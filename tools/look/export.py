@@ -2182,10 +2182,9 @@ for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
     elif role == "brick":
         binds[h] = brick_binds(h, f)
 bind_list = [b for h in sorted(binds) for b in binds[h]]
+# Every tree texture goes at a replaced tree's place: dressing may already have renamed a slot (a canopy that shares its paint with a lawn).
 swaps = sorted({(hash_of[n], *(np.array((S @ o.matrix_world).translation) * K))
-                for o in bpy.data.objects if o.get("kit_replaced") for s in o.material_slots if s.material
-                for n in [dress.base_name(s.material.name.split(":", 1)[-1])]
-                if any(fnmatch.fnmatch(n, p) for p in LEVEL["trees"])})
+                for o in bpy.data.objects if o.get("kit_replaced") for n in hash_of if any(fnmatch.fnmatch(n, p) for p in LEVEL["trees"])})
 
 
 
@@ -2312,7 +2311,7 @@ vals = [
     ("saturation", grade["saturation"]), ("contrast", LEVEL.get("contrast", 1.15)),
     ("water_height", water_y), ("water_color", kit.srgb(LEVEL.get("water_color", "#2aa6c8"))), ("water_clarity", LEVEL.get("water_clarity", 0.72)),
     ("grass_fade_start", 5000.0), ("grass_fade_end", 10000.0), ("sky_scale", sky_scale * LEVEL.get("sky_gain", 1.0)),
-] + [(k, LEVEL[k]) for k in ("unbake", "unbake_keep", "char_fill", "char_keep", "char_lamp", "hold", "shadow_floor", "glow_add") if k in LEVEL]
+] + [(k, LEVEL[k]) for k in ("unbake", "unbake_keep", "char_fill", "char_keep", "char_lamp", "hold", "shadow_floor", "glow_add", "desaturate", "hold_shade") if k in LEVEL]
 with open(os.path.join(tmp, "level.ini"), "w") as f:
     f.write("[level]\n")
     for k, x in vals:

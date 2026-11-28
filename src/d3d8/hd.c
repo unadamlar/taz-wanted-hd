@@ -44,7 +44,7 @@ struct target { IDirect3DTexture9 *t; IDirect3DSurface9 *s; UINT w, h; };
 
 static struct level {
     float sun[3], sun_col[3], sky[3], ground[3], soft, ao_radius, ao_strength, fog[3], fog_start, fog_end;
-    float exposure, bloom_t, bloom_s, sat, contrast, water_h, water[3], clarity, fade0, fade1, sky_scale, unbake, unbake_keep, char_fill[3], char_keep, char_lamp, hold, shadow_y, glow_add;
+    float exposure, bloom_t, bloom_s, sat, contrast, water_h, water[3], clarity, fade0, fade1, sky_scale, unbake, unbake_keep, char_fill[3], char_keep, char_lamp, hold, shadow_y, glow_add, desat, hold_shade;
 } lv;
 
 static int scene_no = -1;
@@ -224,7 +224,7 @@ static void defaults(void)
     memcpy(lv.fog, (float[3]){ 0.62f, 0.76f, 0.95f }, 12);
     lv.fog_start = 7500, lv.fog_end = 40000;
     lv.exposure = 0.72f, lv.bloom_t = 1.1f, lv.bloom_s = 0.12f, lv.sat = 1.08f, lv.contrast = 1.04f;
-    lv.water_h = -1e9f, lv.clarity = 0.004f, lv.fade0 = 2600, lv.fade1 = 4200, lv.sky_scale = 1, lv.char_lamp = 1;
+    lv.water_h = -1e9f, lv.clarity = 0.004f, lv.fade0 = 2600, lv.fade1 = 4200, lv.sky_scale = 1, lv.char_lamp = 1, lv.desat = 0.14f;
     memcpy(lv.water, (float[3]){ 0.03f, 0.2f, 0.28f }, 12);
 }
 
@@ -242,7 +242,7 @@ static void read_ini(void)
         K("fog_color", fog, 3), K("fog_start", fog_start, 1), K("fog_end", fog_end, 1), K("exposure", exposure, 1),
         K("bloom_threshold", bloom_t, 1), K("bloom_strength", bloom_s, 1), K("saturation", sat, 1), K("contrast", contrast, 1),
         K("water_height", water_h, 1), K("water_color", water, 3), K("water_clarity", clarity, 1),
-        K("grass_fade_start", fade0, 1), K("grass_fade_end", fade1, 1), K("sky_scale", sky_scale, 1), K("unbake", unbake, 1), K("unbake_keep", unbake_keep, 1), K("char_fill", char_fill, 3), K("char_keep", char_keep, 1), K("char_lamp", char_lamp, 1), K("hold", hold, 1), K("shadow_floor", shadow_y, 1), K("glow_add", glow_add, 1),
+        K("grass_fade_start", fade0, 1), K("grass_fade_end", fade1, 1), K("sky_scale", sky_scale, 1), K("unbake", unbake, 1), K("unbake_keep", unbake_keep, 1), K("char_fill", char_fill, 3), K("char_keep", char_keep, 1), K("char_lamp", char_lamp, 1), K("hold", hold, 1), K("shadow_floor", shadow_y, 1), K("glow_add", glow_add, 1), K("desaturate", desat, 1), K("hold_shade", hold_shade, 1),
     };
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
@@ -856,7 +856,7 @@ static void ps_constants(hd_dev d)
     memcpy(c[15], lv.water, 12);
     IDirect3DDevice9_SetPixelShaderConstantF(d, 0, c[0], 16);
     float lit[3][4] = { { light_grid[0], light_grid[1], light_grid[2], light_grid[3] }, { lv.hold, lv.exposure, lv.contrast * 1.26f, lv.shadow_y + origin[1] },
-                        { lv.unbake_keep, 0, 0, 0 } }; // c27 lights, c28 hold, c29 unbake (the world's; characters overwrite them)
+                        { lv.unbake_keep, lv.hold_shade, 0, 0 } }; // c27 lights, c28 hold, c29 unbake (the world's; characters overwrite them)
     IDirect3DDevice9_SetPixelShaderConstantF(d, 27, lit[0], 3);
 }
 
@@ -1640,13 +1640,14 @@ void hd_char_end(hd_dev d)
     IDirect3DDevice9_SetPixelShader(d, NULL);
 }
 
-void hd_glow_begin(hd_dev d, float scale, float strength)
+void hd_glow_begin(hd_dev d, float scale, float strength, float ribbon)
 {
-    float k[4] = { scale, strength, lv.glow_add, 0 };
+    float add = ribbon > 0 ? ribbon : lv.glow_add;
+    float k[4] = { scale, strength, add, ribbon };
     IDirect3DDevice9_SetPixelShaderConstantF(d, 25, k, 1);
     IDirect3DDevice9_SetPixelShader(d, p_glow);
     IDirect3DDevice9_SetRenderState(d, D3DRS_SRCBLEND, D3DBLEND_ONE);
-    IDirect3DDevice9_SetRenderState(d, D3DRS_DESTBLEND, lv.glow_add > 0 ? D3DBLEND_ONE : D3DBLEND_INVSRCCOLOR);
+    IDirect3DDevice9_SetRenderState(d, D3DRS_DESTBLEND, add > 0 ? D3DBLEND_ONE : D3DBLEND_INVSRCCOLOR);
 }
 
 void hd_glow_end(hd_dev d, unsigned long dest_blend)
@@ -1679,6 +1680,7 @@ void hd_post(hd_dev d)
     float b[3][4] = { { 0 }, { lv.bloom_t, lv.bloom_t * 0.5f, lv.bloom_s * 0.375f, lv.exposure }, { lv.sat * 1.17f, lv.contrast * 1.26f, 0, 0 } };
     if (paused) b[1][0] = b[1][1] = 0, b[1][2] = 1.0f / NBLOOM, b[2][2] = 1, b[2][3] = 0.36f; // the bloom chain, unthresholded, is a blur of the picture
     IDirect3DDevice9_SetPixelShaderConstantF(d, 1, b[1], 2);
+    IDirect3DDevice9_SetPixelShaderConstantF(d, 4, (float[4]){ lv.desat }, 1); // a level of held poster paint sets 0: the curve's desaturation turned its orange salmon
     fullscreen(d, &bloom[0], p_bright, hdr.t, NULL, 1.0f / hdr.w, 1.0f / hdr.h);
     for (int i = 1; i < NBLOOM; i++)
         fullscreen(d, &bloom[i], p_down, bloom[i - 1].t, NULL, 1.0f / bloom[i - 1].w, 1.0f / bloom[i - 1].h);

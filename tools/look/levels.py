@@ -893,3 +893,18 @@ LEVELS["frontend"].update(tiles=TAZHUB_TILES, detail=_F(TAZHUB_DETAIL) + [("fron
                           card_models=(("frontend/textures/fgre", "flower"), ("frontend/textures/safarifruitree12", "leaf")),
                           clusters=((("frontend/textures/pestfront02",), "turf"),))
 LEVELS["frontend"]["rules"] = LEVELS["frontend"]["rules"][:1] + [("frontend/textures/tazfern0[2346]*", "lawn")] + LEVELS["frontend"]["rules"][1:]
+
+# The title island's two trees (user, 2026-11-28: "the trees look weird", grass on top): their layered canopies had been ruled lawn and
+# ground, so they drew as turf mounds with grass. Built as trees like the zoo's; the fruit texture is only on a tree, so it names them.
+# Poster paint is held here, and the tone curve's desaturation turned its orange salmon; held whites fed the bloom until the clock went white.
+LEVELS["frontend"].update(out="menufix/pass1", desaturate=0.0,
+                          trees=("frontend/textures/safarifruitree12",) + tuple(f"frontend/textures/{n}" for n in ("tazwood0[23]a", "tazfern05*", "tazfern02")),
+                          materials=LEVELS["frontend"]["materials"] + ("bark", "leaves", "leaf_core"),
+                          card_models=(("frontend/textures/fgre", "flower"),),
+                          # the tree house's tree: its two blob crowns are lawn paint in the static world
+                          crowns=("frontend/textures/tazfern02", "frontend/textures/tazfern02a"), tree_spread=0.88,
+                          # Taz keeps his paint under a warm fill (the sky's blue ambient greyed his cream); the water is the poster's saturated blue;
+                          # half the light shades the paint itself, so the white fridge is not full white inside the igloo
+                          char_keep=1.0, char_fill=(0.34, 0.26, 0.14), water_color="#1450e6", water_clarity=0.45, hold_shade=0.5,
+                          tints=dict(LEVELS["frontend"]["tints"], leaves=(1.25, 1.6, 0.8), leaf_core=(1.25, 1.6, 0.8)))
+LEVELS["frontend"]["look"]["grade"]["bloom"] = 0.0
