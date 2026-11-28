@@ -400,7 +400,11 @@ MUSE_ROOMS = (
     (-6000, 0, -500, 4000, 5000, 2, 1), (-1000, 2000, 2500, 5000, 5000, 1, 1), (3000, 0, 5500, 6000, 5000, 1, 2), (6000, 2000, 9500, 6000, 5000, 1, 1),  # top floor
     (2000, 8000, 7000, 16000, 5000, 1, 2), (12500, -3000, 16500, 8000, 5000, 1, 3), (1000, -8000, 5000, -3000, 5000, 1, 1), (5000, -7500, 16000, -5000, 5000, 2, 1),
 )
-MUSE_LAMPS = dict(DEPT_LAMPS, extra=room_lamps(MUSE_ROOMS, 1400, 13.0, "#ffd9a8", 1.8))
+# The game's coloured light, as lamps (game x, y, z, radius): red around the centre display, warm spots on the giant boots, orange in the art room.
+MUSE_MOOD = tuple((x / 250, z / 250, y / 250, r / 250, c, p) for x, y, z, r, c, p in (
+    (3000, 2500, -8200, 3800, "#ff677d", 2.2), (3270, 3300, -6000, 2600, "#ffe3a3", 3.0),
+    (4900, 5900, 2000, 3200, "#ffa95a", 2.4), (4900, 5900, 4800, 3200, "#ffa95a", 2.4)))
+MUSE_LAMPS = dict(DEPT_LAMPS, extra=room_lamps(MUSE_ROOMS, 1400, 13.0, "#ffd9a8", 1.8) + MUSE_MOOD)
 MUSE_HAND = dict(DEPT_HAND, camera_B=dict(loc=(12.0, -40.0, 11.0), look_at=(12.0, -20.0, 8.0), lens=16.0), camera_C=dict(loc=(-40.0, -20.0, 3.0), look_at=(-30.0, -5.0, 1.0), lens=16.0))
 
 # ---- construction site (scene 11): outdoors at night, the city hub's moon and lamps on a tower of steel floors.
@@ -708,7 +712,7 @@ LEVELS = {
                    materials=tuple(DEPT_TILES) + ("flat",), tiles=DEPT_TILES, detail=MUSE_DETAIL, tints={"d_tile": (1.5, 1.5, 1.58)},
                    captures=tuple(f"city-levels/museum/world-{c}.bin" for c in ("hero", "sweep1", "sweep2", "sweep3", "sweep4", "sweep5")),
                    card_models=(("museum/textures/banner*", "banner"),), solids=dict(cards={}, soft=("museum/textures/cactus05",)), cacti=("museum/textures/cactus05",), armed_cacti=("museum/textures/cactus05",),
-                   fog_color="#20366f", glow=MUSE_GLOW, lamps=MUSE_LAMPS, unbake=0.5, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
+                   fog_color="#20366f", glow=MUSE_GLOW, lamps=MUSE_LAMPS, unbake=0.5, unbake_keep=0.6, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
     "contruct": dict(scene=11, pak="contruct", blend="city-levels/contruct/contruct.blend", out="city-levels/contruct/pass1", rules=CONS_RULES, hand=CONS_HAND,
                      look=CONS_LOOK, hdri=None, hdri_rotation=0.0, hub=(-121.0, -108.0, 105.0, 68.0), game_sky=True, clutter=False,
                      materials=tuple(CONS_TILES) + ("flat", "link"), tiles=CONS_TILES, detail=CONS_DETAIL, tints={"d_conc": (1.25, 1.25, 1.35)}, captures=("city-levels/contruct/world-hero.bin",),
