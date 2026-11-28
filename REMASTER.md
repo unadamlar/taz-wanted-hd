@@ -253,9 +253,11 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
 - The fade for scenery by the camera is not checked in motion, and the water only along one run beside the moat. A sprite
   closer to the camera than fading scenery may draw behind it.
 - With the camera pressed against the end of the moat, a few frames show a flat green patch and the moat wall. Cause unknown.
-- City hub: the big yellow shop door glares, grass right beside a lamp looks like daylight, searchlight beams are flat
-  pale triangles, close-up walls are flat and very dark, bright painted green shows at lawn edges, and the painted
-  pavement lines don't follow the slab joints. The intro flyover ran without a crash but its frames were not reviewed.
+- City hub leftovers fixed 2026-11-28 (`extracted/look/reports/step8/cityfix/`): shop door glare, lamp-lit grass, searchlight cones, dark close-up
+  walls, painted lawn edges and pavement lines. Lawn edge: slabs run up to the real blades (the painted teeth as soil read as brown shards).
+  The hub's ground ambient rose (0.054/0.065/0.110 to 0.170/0.137/0.121). Left: the Gladiatoons canopy underside and the white arched doors
+  still bloom to white, the blimp beam shows faint facets, and the tutorial sign's ribbon breaks into dots above 140 fps. Not checked: a walk
+  in motion, the intro flyover, pause, quickload and resize with the new data, other lamp-lit levels (their grass takes the dimmer lamp light too).
 - The zoo's Planet X door opens only once levels 4, 5, 6 and 7 are won, and `qa/save.city` has only 5 and 6. Mark them with
   `taz-hd\complete`, reload the hub and approach the door from the front. Doors into ordinary levels were not tested deliberately.
 - The walking-shadow fix is in but not measured. Jumping scenes with the test trigger during the boss intro closes the
