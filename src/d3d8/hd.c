@@ -1392,7 +1392,7 @@ static void make_wmat(struct wmat *e, UINT64 hash)
     for (UINT i = 0; i < nglows; i++)
         if (glows[i].hash == hash) {
             float span = glows[i].hi - glows[i].lo;
-            e->emit[0] = glows[i].strength, e->emit[1] = glows[i].mask ? glows[i].lo : -1, e->emit[2] = glows[i].mask ? 1 / (fabsf(span) < 0.001f ? 0.001f : span) : 1;
+            e->emit[0] = glows[i].strength, e->emit[1] = glows[i].mask == 3 ? -100 : glows[i].mask ? glows[i].lo : -1, e->emit[2] = glows[i].mask ? 1 / (fabsf(span) < 0.001f ? 0.001f : span) : 1;
         }
     for (UINT i = 0; i < nbinds && n < 2; i++)
         if (binds[i].hash == hash && (UINT)binds[i].mat < nmats) b[n++] = &binds[i];

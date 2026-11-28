@@ -101,10 +101,15 @@ CITY_GLOW = [  # texture pattern, strength, brightness range that glows (None = 
     ("cityhub/textures/chubsamshop01.gif", 0.55, None), ("cityhub/textures/chubsafe0[6-9]", 0.55, None),  # the supermarket: signs, windows, giant cart
     ("cityhub/textures/deptlight*", 0.55, (0.55, 0.8)),   # big flat shop doors: a full glow reads as a white wall
     ("cityhub/textures/*neon*", 2.2, None), ("cityhub/textures/*light*", 2.4, (0.45, 0.7)), ("cityhub/textures/*bulb*", 2.6, (0.4, 0.65)),
-    ("cityhub/textures/wineon*", 2.0, None), ("cityhub/textures/winstar*", 1.8, (0.3, 0.6)), ("cityhub/textures/*window*", 0.9, (0.45, 0.75)),
+    ("cityhub/textures/wineon*", 2.0, None), ("cityhub/textures/winstar*", 0.45, (0.3, 0.6)),  # a whole yellow door: more burns it to cream
+    ("cityhub/textures/*window*", 0.9, (0.45, 0.75)),
     ("cityhub/textures/chblock*", 2.4, (-0.25, 0.6)), ("cityhub/textures/signtaxi*", 1.2, (0.5, 0.75)), ("cityhub/textures/*tv*.gif", 1.1, None),
     ("cityhub/textures/gladiatoons.gif", 1.1, None), ("cityhub/textures/marvinwash.gif", 1.1, None),
 ]
+# The buildings' painted walls keep their paint and get a plaster grain: up close they were flat colour.
+CITY_DETAIL = [(f"cityhub/textures/{p}", "d_wall") for p in (
+    "chubdept0[2-4]", "chubflannel*", "chubglad0[68]", "chubglad1[23]", "chubgreen0[1-5]", "chubice0[1-46]", "chubred", "chubtunnel*", "chubyellow*",
+    "chubsafe0[2-5]", "chubmus02", "ctblue01", "entryblue", "greyconcrete", "wall", "wall[2-9]", "pillar[12]", "marbwall*", "lorryarch")]
 
 # ---- Planet X, where the doors between hubs lead: one small model far below all four hubs' levels. Exported where it sits
 # in the Taz hub; look.c shifts the additions to the hub it is entered from.
@@ -632,7 +637,7 @@ LEVELS = {
                                soft=("zoohub/textures/dinghy2", "zoohub/textures/lilo3"))),
     "cityhub": dict(scene=8, pak="cityhub", blend="city/cityhub.blend", out="city/pass1", rules=CITY_RULES, hand=CITY_HAND,
                     look=CITY_LOOK, hdri=None, hdri_rotation=0.0, hub=(-66.0, -50.0, 72.0, 82.0), sky_panels=True, clutter=False,
-                    materials=("lawn", "asphalt", "paving", "paint", "grass", "flat", "flat_wind", "bark", "leaf_core", "leaves", "link"),
+                    materials=("lawn", "asphalt", "paving", "paint", "grass", "flat", "flat_wind", "bark", "leaf_core", "leaves", "link", "d_wall"), detail=CITY_DETAIL,
                     flats={"link": ((0.42, 0.44, 0.5), 0.4)},
                     captures=("city/world-hero.bin", "city/world-sweep.bin", "city/world-sweep-a.bin", "city/world-sweep-b.bin"),
                     solids=dict(cards={"cityhub/textures/safarigrill01": dict(size=(90.0, 345.0), depth=4.5, tol=1.4, area=30.0, repeat=2, each_draw=True,
@@ -641,11 +646,14 @@ LEVELS = {
                     trees=("cityhub/textures/tazwood02a", "cityhub/textures/tazfern05*"), fog_color="#20366f",
                     tints={"leaves": (2.0, 2.4, 1.6), "leaf_core": (2.0, 2.4, 1.6), "bark": (2.4, 1.8, 1.5)},  # readable under moonlight
                     tiles={"asphalt": dict(period=4.0, px=2048, sat=0.75, val=1.2, tint=(0.82, 0.86, 0.95), rough=0.75),
-                           "paving": dict(period=4.5, px=2048, sat=0.55, val=1.35, tint=(0.95, 0.96, 1.0), rough=0.82)},
-                    binds={"ground": (("paving", 1, -0.14, -0.05),),
+                           "paving": dict(period=4.5, px=2048, sat=0.55, val=1.35, tint=(0.95, 0.96, 1.0), rough=0.82),
+                           "d_wall": dict(set="old_sandstone", period=3.2, px=1024, detail=0.4, triplanar=True, rough=0.72, normal=0.9)},
+                    binds={"ground": (("paving", 0, 0.0, 1.0),),  # all slab: the painted joints missed the slabs' own, and the painted grass teeth lay flat beside real blades
                            "lawn": (("lawn", 0, 0.0, 1.0),),
                            "road": (("asphalt", 3, 0.42, 0.56), ("paint", 3, 0.86, 0.93))},
-                    glow=CITY_GLOW, lamps=CITY_LAMPS, unbake=0.5, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
+                    glow=CITY_GLOW, lamps=CITY_LAMPS, unbake=0.5, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32),
+                    beams=tuple((f"cityhub/textures/{n}", 1.6) for n in ("taxi_edges", "ceilingtiles", "paper")),  # the searchlights' cones: plain swatches with fading vertex alpha
+                    ground_tint=(1.75, 1.0, 0.42)),  # the lit streets' warm bounce: under the blue sky alone, red and yellow walls went black
     "planetx": dict(scene=30, pak=("tazhub", "cityhub"),  # the city has its own copies of three door paintings
                     blend="planet/planetx.blend", out="planet/pass2", rules=PLANET_RULES, hand=PLANET_HAND, look=PLANET_LOOK,
                     hdri=None, hdri_rotation=0.0, hub=(11.2, -3.9, 21.8, 6.8), clutter=False, game_sky=True, clear_islands=True,

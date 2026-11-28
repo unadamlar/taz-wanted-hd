@@ -73,6 +73,7 @@ glow (24 bytes): a game texture that emits, added after lighting
   u64 fingerprint
   f32 strength, lo, hi over the texture's own colour; lo, hi as a bind's smoothstep on brightness
   u32 mask             0 the whole texture, 2 by brightness
+                       3 a light beam: where the game fades the surface's vertex alpha it is drawn as light in the air, strength times its colour
 
 swap (24 bytes): one texture of one placed object; that object's draws are dropped, other users of the texture stay
   u64 fingerprint
