@@ -168,7 +168,7 @@ struct world {
 #define KEYS (1 << 18)
 static UINT64 keys[KEYS];
 static FILE *wout;
-static int wframe, wleft, wstep, wtick, wdraws;
+static int wframe, wleft, wstep, wtick, wdraws, wflat;
 int capture_world_on;
 
 static UINT64 fnv(UINT64 h, const void *p, size_t n)
@@ -190,7 +190,8 @@ static void world_frame(void)
         FILE *f = settings.tests ? fopen("taz-hd\\world", "r") : NULL;
         if (!f) return;
         wleft = wstep = 1;
-        fscanf(f, "%d %d", &wleft, &wstep);
+        wflat = 0;
+        fscanf(f, "%d %d %d", &wleft, &wstep, &wflat); // a third number 1 also records screen-space (XYZRHW) draws inside the 3D pass
         fclose(f);
         DeleteFileA("taz-hd\\world");
         if (wleft < 1) wleft = 1;
@@ -232,7 +233,7 @@ void capture_world(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT c
     if (bb) IDirect3DSurface8_Release(bb);
     IDirect3DDevice8_GetVertexShader(dev, &w.shader);
     int vs = IS_VERTEX_SHADER(w.shader) != 0;
-    if (rt != bb || (vs && wframe > 1) || (!vs && (w.shader & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW)) return;
+    if (rt != bb || (vs && wframe > 1) || (!vs && !wflat && (w.shader & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW)) return;
 
     IDirect3DVertexBuffer8 *vb = NULL;
     IDirect3DIndexBuffer8 *ib = NULL;
