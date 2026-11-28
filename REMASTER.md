@@ -249,7 +249,6 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
   survive a Reset now keep their replacements), and the map's Video preview now gets the Remaster pass. Not checked: the preview without MSAA, in
   maps other than Ghost Town's, or through a resolution change while it plays (it should fall back to HD).
 - The middle of Taz's back is still dark in the zoo when the sun is behind him.
-- The tutorial book's ribbon is thinner and less bright than in HD, and a soft yellow glow remains around the book.
 - The fade for scenery by the camera is not checked in motion, and the water only along one run beside the moat. A sprite
   closer to the camera than fading scenery may draw behind it.
 - With the camera pressed against the end of the moat, a few frames show a flat green patch and the moat wall. Cause unknown.
@@ -258,6 +257,17 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
   The hub's ground ambient rose (0.054/0.065/0.110 to 0.170/0.137/0.121). Left: the Gladiatoons canopy underside and the white arched doors
   still bloom to white, the blimp beam shows faint facets, and the tutorial sign's ribbon breaks into dots above 140 fps. Not checked: a walk
   in motion, the intro flyover, pause, quickload and resize with the new data, other lamp-lit levels (their grass takes the dimmer lamp light too).
+- Title screen and menu fixed 2026-11-28 (`extracted/look/reports/step8/menufix/`): the three trees are real leafy trees (canopies were ruled as
+  lawn and grew grass), orange shore, saturated water, clock, pizza box, fridge and Taz no longer washed out. The menu sets `desaturate 0`,
+  no bloom and `hold_shade 0.5`. The big tree's game blob still draws under its leaf shell. Tutorial book: ribbon as bright as HD's, halo quad
+  not drawn. Not checked: sub-menus, the attract demo, other levels' books and other `powerupglow` uses, levels that hold paint (Planet X, bosses).
+  `qa/tomenu.sh` overshoots the new menu; use `step8/menufix/mf.sh`.
+- City levels' coloured light is back (user pick 2026-11-28, `extracted/look/reports/step8/citycolour/`): blue store, red lamp and tint round the
+  museum display, yellow hut and warm pools on the site. Level data only. Bonus levels 21, 23 and 25 share the blocks but keep their old installed
+  data until re-exported. Not checked: pause, F5/F9, resize and level endings with the new data, the store's lower floors.
+- User picks 2026-11-28 (`extracted/look/reports/step8/sheets/`): deep blue loading screens stay; the menu's brown dirt path and lawn stay.
+- The first frame of a Remaster loading screen can be a patchwork of old and new art for about 0.2 s (1 of 4 loads;
+  `extracted/look/reports/step8/raw/loading-first-frame-patchwork.jpg`). Not fixed.
 - The zoo's Planet X door opens only once levels 4, 5, 6 and 7 are won, and `qa/save.city` has only 5 and 6. Mark them with
   `taz-hd\complete`, reload the hub and approach the door from the front. Doors into ordinary levels were not tested deliberately.
 - The walking-shadow fix is in but not measured. Jumping scenes with the test trigger during the boss intro closes the
@@ -283,7 +293,6 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
   shader reloads. It did not repeat in about 16 later checks or 25 clean zoo-to-city visits. Cause unknown.
 - Requesting screenshots about every 90 ms through level changes crashes the game after 4-5 changes, on the build before the screens too.
 - The pause menu's Exit Game prompt draws over the Exit Game row. Not compared with the build before the screens.
-- Main menu: the shore's orange looks salmon, the water is duller than the original, and the alarm clock and fridge are very bright.
 - Tazboss2: one Remaster frame showed Taz's helmeted head and claws without his body (2026-11-24, 4 s after entering). Not reproduced in ~80 same-moment
   pairs and three bursts; a probe saw the HD model drawn every frame. Cause unknown.
 - Tazboss2: one crash on entry through the test trigger (jump to 0x01000006). The game's set-texture function (0x5737d0) called the callback of a texture
