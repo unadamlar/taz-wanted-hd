@@ -116,6 +116,10 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   the first flowers (rendered from the beds' 3D model) were too big and read as ten-pointed stars, and the dust was weak; now flowers have four or five round
   petals at 70% of the card, matte and toned down (user: too bright and plastic), and the dust is a soft cloud filling the card (`tools/look/sprites.py` into `<game>/taz-hd/look/sprites/`). Seen in the department store's
   beds; the leaves and the Taz hub's flowers use the same path but were not seen thrown. In the playable copy (8fd8767).
+- The 3D flowers in place of painted ones now match (user, 2026-11-28): five round petals in toned-down colour (`props3d.flower(round_=True)`), in the
+  department store beds, the Taz hub plants, the title screen and the safari race; the spiky plants keep pointed petals. Data `extracted/look/roundflowers/`
+  (re-exported from each installed export's dressed scene; counts unchanged). Seen in the store's beds only. In the playable copy (backup of the four
+  scenes: `~/Games/taz-agents/play-backup-2026-11-28-flowers`).
 - For the user to judge in the west: the game's painted canyon stripes are kept on its own shapes. The zoo's rebuilt 3D rock would add depth but replace them,
   and the choice carries to ghost town, goldmine, Grand Canyon and westboss.
 - For the user to judge in the city levels: real paint replaces baked colour (store's blue, museum's pink floor, construction huts teal to yellow).

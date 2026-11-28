@@ -124,10 +124,15 @@ def leaf(root, axis, side, length, width, colour, droop=0.25, cup=0.18, steps=9)
     return _faces(*zip(*parts))
 
 
-def flower(centre, radius, petal, middle, rng, petals=9, rings=2, cheap=False):
+def flower(centre, radius, petal, middle, rng, petals=9, rings=2, cheap=False, round_=False):
     """A modelled flower: a cup of shaped petals (narrow at the base, round at the tip, curving up), a domed centre
     and short stamens. cheap: fewer petals and points and no stamens, for beds of many flowers (a quarter of the
-    triangles)."""
+    triangles). round_: a cartoon flower of five broad petals with round tips in toned-down colour (user, 2026-11-28:
+    nine pointed petals read as a star); without it the petals come to points, as on the spiky plants."""
+    if round_:
+        petals, rings = 5, 1
+        p_ = np.asarray(petal, float)
+        petal = 0.8 * (0.85 * p_ + 0.15 * (p_ @ [0.3, 0.59, 0.11]))
     if cheap:
         petals = min(petals, 7)
     up = np.array([0, 1.0, 0])
@@ -138,8 +143,13 @@ def flower(centre, radius, petal, middle, rng, petals=9, rings=2, cheap=False):
             a = 2 * np.pi * (k + 0.5 * ring) / n_ + rng.uniform(-0.12, 0.12)
             d = np.array([np.cos(a), lift, np.sin(a)]); d /= np.linalg.norm(d)
             side = np.cross(d, up); side /= np.linalg.norm(side)
-            t = np.linspace(0, 1, 4 if cheap else 6)[:, None]; across = np.linspace(-1, 1, 3 if cheap else 4)[None, :]
-            half = radius * 0.4 * np.sqrt(np.clip(np.sin(np.pi * (0.12 + 0.88 * t)), 0, 1)) * (0.3 + 0.7 * t) ** 0.6  # narrow foot, broad round tip
+            t = np.linspace(0, 1, (6 if cheap else 9) if round_ else (4 if cheap else 6))[:, None]
+            across = np.linspace(-1, 1, (4 if cheap else 5) if round_ else (3 if cheap else 4))[None, :]
+            if round_:  # an oval past a narrow foot: the tip closes in a round curve, so most points go near it
+                t = np.sin(t * np.pi / 2)
+                half = radius * 0.37 * (0.4 + 0.6 * t) * np.sqrt(np.clip(1 - ((t - 0.55) / 0.45) ** 2, 0, 1)) + radius * 0.04 * (1 - t)
+            else:
+                half = radius * 0.4 * np.sqrt(np.clip(np.sin(np.pi * (0.12 + 0.88 * t)), 0, 1)) * (0.3 + 0.7 * t) ** 0.6  # narrow foot, broad round tip
             normal = np.cross(side, d); normal *= np.sign(normal[1] or 1)
             spine = centre + t * radius * length * d + (0.12 * radius * t ** 2) * up
             g = spine[:, None] + (half * across)[..., None] * side + (0.12 * half * across ** 2)[..., None] * normal
@@ -147,7 +157,7 @@ def flower(centre, radius, petal, middle, rng, petals=9, rings=2, cheap=False):
             for sheet in (g, g[:, ::-1] - normal * radius * 0.01):
                 parts.append(_sheet(sheet, col))
     th = np.linspace(0, np.pi / 2, 3 if cheap else 5)[:, None]; ph = np.linspace(0, 2 * np.pi, 9 if cheap else 13)[None, :]
-    dome = centre + radius * 0.34 * np.stack([np.cos(th) * np.cos(ph), 0.8 * np.sin(th) * np.ones_like(ph) + 0.15, np.cos(th) * np.sin(ph)], -1)
+    dome = centre + radius * (0.24 if round_ else 0.34) * np.stack([np.cos(th) * np.cos(ph), 0.8 * np.sin(th) * np.ones_like(ph) + 0.15, np.cos(th) * np.sin(ph)], -1)
     dcol = np.clip(middle * (0.75 + 0.35 * np.sin(th))[..., None] * np.ones(dome.shape), 0, 1)
     parts.append(_sheet(dome, dcol))
     for k in range(0 if cheap else 6):  # stamens

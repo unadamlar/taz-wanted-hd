@@ -1708,7 +1708,8 @@ if cfg["cards"] or cfg["soft"]:
                             main = np.clip(main * min(1.5, 1 / max(main.max(), 1e-3)), 0, 1)  # the family's median takes in its dark outline
                             yel = [f for i in g_ for f in cols[i] if is_yel(f) and not any(f is p_ for p_ in petal)]  # a painted yellow middle
                             mid = np.clip(np.mean(yel, 0), 0, 1) if yel else np.array((0.95, 0.8, 0.2))
-                            bp, bn, bc = props3d.flower(W.mean(0), 0.5 * np.ptp(W, 0).max(), main, mid, rng_, cheap=len(groups) > 3)
+                            bp, bn, bc = props3d.flower(W.mean(0), 0.5 * np.ptp(W, 0).max(), main, mid, rng_, cheap=len(groups) > 3,
+                                                        round_="plantspike" not in lab)  # the spiky plants keep pointed petals
                         else:
                             bp, bn, bc = cactus_geo(W, main, rng_, any(fnmatch.fnmatch(lab, pat) for pat in LEVEL.get("armed_cacti", ())))
                         got.append((bp, bn, np.zeros((len(bp), 2)), bc, np.full(len(bp), MAT_ID["prop"])))
