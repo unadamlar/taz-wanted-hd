@@ -1662,7 +1662,7 @@ if cfg["cards"] or cfg["soft"]:
                             got += profiled_geo(kind, small, paint, dp[t], tu, dc[t], size)
                             continue
                         if kind == "banner":  # cloth in folds under a rod, the game's paint and cut-out kept
-                            v_ = solid.uv_axes(dp[t], tu)[1]
+                            h_, v_ = solid.uv_axes(dp[t], tu)
                             fu = tu.reshape(-1, 2) - np.floor(tu.reshape(-1, 2).min(0) + 1e-6)
                             along_u = abs(h_[1]) < abs(v_[1])
                             r_ = (fu[:, 1].min(), fu[:, 1].max()) if along_u else (fu[:, 0].min(), fu[:, 0].max())

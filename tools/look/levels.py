@@ -343,7 +343,7 @@ DEPT_LOOK = dict(
 DEPT_GLOW = [(f"deptstr/textures/{p}", g, r) for p, g, r in (
     ("*neon*", 2.0, None), ("winstar*", 1.6, (0.3, 0.6)), ("deptlight*", 0.45, (0.55, 0.8)), ("light.frame*", 2.2, (0.45, 0.7)), ("lightstrip", 1.6, (0.45, 0.7)),
     ("road_barrier_light*", 2.2, (0.4, 0.65)), ("racecarheadlight", 1.8, None), ("shoptvflash*", 0.9, None), ("tvsnow*", 0.8, None), ("tv0*", 0.8, None),
-    ("littletv*", 0.8, None), ("blackholemonitors*", 0.8, None), ("scoreboardanim*", 1.3, None))]
+    ("littletv*", 0.8, None), ("blackholemonitors*", 0.8, None), ("scoreboardanim*", 1.3, None), ("glass01", 0.18, None))]  # the glass keeps its teal under the blue
 # Paint kept, with a fine relief: glazed floor tile, painted plaster on the walls and fittings.
 DEPT_DETAIL = [(f"deptstr/textures/{p}", m) for p, m in (
     ("ceramictile*", "d_tile"), ("shopblackfloor*", "d_tile"), ("citypave*", "d_tile"), ("leading*", "d_wall"), ("walljoiner*", "d_wall"), ("toywall*", "d_wall"),
@@ -376,7 +376,7 @@ DEPT_ROOMS = (
     (2000, -8600, 11000, -6800, -1800, 3, 1), (12500, -6200, 17500, -4600, -1800, 2, 1),  # service street
 )
 DEPT_LAMPS = dict(color="#ffd9a8", power=0.0, radius=13.0, drop=0.7, cone=0.8, pool_power=0.0, pool_radius=8.0, pool_height=3.2, pool_cone=-0.2,
-                  extra=room_lamps(DEPT_ROOMS, 1700, 13.0, "#ffd9a8", 2.1))
+                  extra=room_lamps(DEPT_ROOMS, 1700, 13.0, "#91bcff", 2.5))  # blue light: the store's mood in the game
 
 # ---- museum (scene 10): the same night treatment and indoor recipe as the store, on three floors (100, 1900, 5000).
 MUSE_RULES = [
@@ -400,7 +400,11 @@ MUSE_ROOMS = (
     (-6000, 0, -500, 4000, 5000, 2, 1), (-1000, 2000, 2500, 5000, 5000, 1, 1), (3000, 0, 5500, 6000, 5000, 1, 2), (6000, 2000, 9500, 6000, 5000, 1, 1),  # top floor
     (2000, 8000, 7000, 16000, 5000, 1, 2), (12500, -3000, 16500, 8000, 5000, 1, 3), (1000, -8000, 5000, -3000, 5000, 1, 1), (5000, -7500, 16000, -5000, 5000, 2, 1),
 )
-MUSE_LAMPS = dict(DEPT_LAMPS, extra=room_lamps(MUSE_ROOMS, 1400, 13.0, "#ffd9a8", 1.8))
+# The game's coloured light, as lamps (game x, y, z, radius): red around the centre display, warm spots on the giant boots, orange in the art room.
+MUSE_MOOD = tuple((x / 250, z / 250, y / 250, r / 250, c, p) for x, y, z, r, c, p in (
+    (3000, 2500, -8200, 3800, "#ff677d", 1.7), (3270, 3300, -6000, 2600, "#ffe3a3", 3.0),
+    (4900, 5900, 2000, 3200, "#ffa95a", 2.4), (4900, 5900, 4800, 3200, "#ffa95a", 2.4)))
+MUSE_LAMPS = dict(DEPT_LAMPS, extra=room_lamps(MUSE_ROOMS, 1400, 13.0, "#ffd9a8", 1.8) + MUSE_MOOD)
 MUSE_HAND = dict(DEPT_HAND, camera_B=dict(loc=(12.0, -40.0, 11.0), look_at=(12.0, -20.0, 8.0), lens=16.0), camera_C=dict(loc=(-40.0, -20.0, 3.0), look_at=(-30.0, -5.0, 1.0), lens=16.0))
 
 # ---- construction site (scene 11): outdoors at night, the city hub's moon and lamps on a tower of steel floors.
@@ -421,7 +425,7 @@ CONS_TILES = {
     "d_steel": dict(set="asphalt", period=1.2, px=1024, detail=0.12, triplanar=True, rough=0.4, normal=0.25),
 }
 CONS_LOOK = dict(CITY_LOOK, sun=dict(CITY_LOOK["sun"], sun_strength=1.82, sun_color="#7ea2ff"),  # bluer moonlight: it still reads as night
-                 grade=dict(CITY_LOOK["grade"], ambient_strength=0.52), sky=dict(CITY_LOOK["sky"], ambient="#6e96ff"))  # the tower's floors have no lamps of their own
+                 grade=dict(CITY_LOOK["grade"], ambient_strength=0.52), sky=dict(CITY_LOOK["sky"], ambient="#c8d4fa"))  # near-neutral fill: the night blue comes from the kept baked tint, so yellow paint stays yellow
 CONS_HAND = dict(DEPT_HAND, camera_B=dict(loc=(0.0, -40.0, -46.0), look_at=(0.0, 0.0, -40.0), lens=16.0), camera_C=dict(loc=(-30.0, 20.0, 14.0), look_at=(0.0, 10.0, 12.0), lens=16.0))
 
 # ---- city boss (scene 12): a lit TV arena. Its colour is painted into the vertices, so it is kept (no unbake) and held through the tone curve.
@@ -702,18 +706,18 @@ LEVELS = {
                     look=DEPT_LOOK, hdri=None, hdri_rotation=0.0, hub=(-90.0, -44.0, 162.0, 53.0), game_sky=True, clutter=False,
                     materials=tuple(DEPT_TILES) + ("flat",), tiles=DEPT_TILES, detail=DEPT_DETAIL, tints={"d_tile": (1.5, 1.5, 1.58)}, captures=("city-levels/deptstr/world-hero.bin", "city-levels/deptstr/world-sweep.bin"),
                     card_models=tuple((f"deptstr/textures/{n}", "flower") for n in ("fred", "fpurp", "fblu")),
-                    fog_color="#20366f", glow=DEPT_GLOW, lamps=DEPT_LAMPS, unbake=0.5, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
+                    fog_color="#20366f", glow=DEPT_GLOW, lamps=DEPT_LAMPS, unbake=0.5, unbake_keep=0.45, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
     "museum": dict(scene=10, pak="museum", blend="city-levels/museum/museum.blend", out="city-levels/museum/pass1", rules=MUSE_RULES, hand=MUSE_HAND,
                    look=DEPT_LOOK, hdri=None, hdri_rotation=0.0, hub=(-79.0, -68.0, 79.0, 68.0), game_sky=True, clutter=False,
                    materials=tuple(DEPT_TILES) + ("flat",), tiles=DEPT_TILES, detail=MUSE_DETAIL, tints={"d_tile": (1.5, 1.5, 1.58)},
                    captures=tuple(f"city-levels/museum/world-{c}.bin" for c in ("hero", "sweep1", "sweep2", "sweep3", "sweep4", "sweep5")),
                    card_models=(("museum/textures/banner*", "banner"),), solids=dict(cards={}, soft=("museum/textures/cactus05",)), cacti=("museum/textures/cactus05",), armed_cacti=("museum/textures/cactus05",),
-                   fog_color="#20366f", glow=MUSE_GLOW, lamps=MUSE_LAMPS, unbake=0.5, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
+                   fog_color="#20366f", glow=MUSE_GLOW, lamps=MUSE_LAMPS, unbake=0.5, unbake_keep=0.6, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
     "contruct": dict(scene=11, pak="contruct", blend="city-levels/contruct/contruct.blend", out="city-levels/contruct/pass1", rules=CONS_RULES, hand=CONS_HAND,
                      look=CONS_LOOK, hdri=None, hdri_rotation=0.0, hub=(-121.0, -108.0, 105.0, 68.0), game_sky=True, clutter=False,
                      materials=tuple(CONS_TILES) + ("flat", "link"), tiles=CONS_TILES, detail=CONS_DETAIL, tints={"d_conc": (1.25, 1.25, 1.35)}, captures=("city-levels/contruct/world-hero.bin",),
                      flats={"link": ((0.42, 0.44, 0.5), 0.4)}, solids=dict(cards={"contruct/textures/chain2": dict(mat="link", links=True)}, soft=()),  # the crane's chain: real links
-                     fog_color="#20366f", glow=CONS_GLOW, lamps=dict(CITY_LAMPS, power=1.7, cone=0.35, pool_power=0.45, extra=()), unbake=0.5, unbake_keep=0.4, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
+                     fog_color="#20366f", glow=CONS_GLOW, lamps=dict(CITY_LAMPS, color="#ffdc7a", power=1.7, cone=0.35, pool_power=1.5, extra=()), unbake=0.5, unbake_keep=0.75, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
     "cityboss": dict(scene=12, pak="cityboss", blend="city-levels/cityboss/cityboss.blend", out="city-levels/cityboss/pass1", rules=BOSS_RULES, hand=BOSS_HAND,
                      look=BOSS_LOOK, hdri=None, hdri_rotation=0.0, hub=(-73.0, -73.0, 73.0, 72.0), game_sky=True, clutter=False,
                      materials=tuple(DEPT_TILES) + ("flat",), tiles=DEPT_TILES, detail=BOSS_DETAIL, tints={"d_tile": (1.7, 1.7, 1.7)},
