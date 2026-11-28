@@ -1,6 +1,6 @@
 # Remaster look: plan and state
 
-The running plan for the `look-test` branch. Update it as work lands: it is how the next session picks up.
+The running plan for the Remaster look, now on `master`. Update it as work lands: it is how the next session picks up.
 AGENTS.md holds the engine facts and test rig; read it first.
 
 ## Goal
@@ -300,9 +300,9 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
 - Test-camera shots differ between runs where the game places sprites on screen from its real camera (the safari waterfall's splash, a pink sprite in zoo-b).
 - Test runs load any shader files left in `taz-hd\shaders` over the built-in ones. `qa/fast.sh start` now clears them.
 
-## Working rules for this branch
+## Working rules
 
-- All work stays on `look-test`. Commit often, in plain English. Don't push, merge to master, tag or release.
+- Work is on `master` (`look-test` was merged into it on 2026-11-28). Commit often, in plain English. Don't push, tag or release unless the user asks.
 - Test only in `~/Games/taz-agents/<name>` copies. Never launch or change `~/Games/taz-wanted` or
   `~/Games/taz-wanted-prefix`: on Lebus that is the user's own Lutris install, with their save.
 - Game-derived files stay in ignored folders (`extracted/`, `qa/`, `re/`). Downloads: CC0 assets into
