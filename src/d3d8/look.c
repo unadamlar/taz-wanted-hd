@@ -512,7 +512,7 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
         if (api == 0) record_char(dev, shader, type, start, count);
         return 0;
     }
-    if ((shader & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW) return 0;
+    if ((shader & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW) return hd_sprite_swap(d, textures_bound_hash(0)), 0;
     UINT64 raw = textures_bound_hash(0);
     if (raw && (hd_shade(raw) || swapped_object(dev, raw))) return 1;
     // A cutscene pack's own copy of something the level hides is that cutscene's prop.
@@ -572,6 +572,7 @@ int look_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT start,
 {
     stat_game++;
     DWORD vs = 0;
+    hd_sprite_restore(d3d9_device(dev));
     if (quick_bound && (api || !remaster() || (IDirect3DDevice8_GetVertexShader(dev, &vs), vs != 0x152))) quick_restore(dev);
     if (!remaster()) return 0;
     UINT64 t0 = ticks();
@@ -647,6 +648,7 @@ void look_frame(IDirect3DDevice8 *dev)
     if (settings.tests && level && GetFileAttributesA("taz-hd\\look-reload") != INVALID_FILE_ATTRIBUTES && hd_loaded()) // rereads the look data; hd_frame_end
         hd_unload(), merge_reset(), loaded_scene = -1;                                                               // deletes the file and reloads the shaders
     quick_restore(dev);
+    hd_sprite_restore(d3d9_device(dev));
     UINT64 t0 = ticks();
     hd_set_paused(settings.exe_known && GAME_STATE == 3);
     merge_frame(dev);
