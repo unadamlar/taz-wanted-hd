@@ -131,6 +131,10 @@ BLENDER_MAT = {
 }
 
 
+if "rockmass" in MATS:
+    BLENDER_MAT["kit_sandstone_mass"] = "rockmass"
+
+
 def format_mat(name):
     name = name if name in BLENDER_MAT else name.split(".")[0]  # kit meshes made again here carry Blender's .001 copies
     if name in BLENDER_MAT:
@@ -233,6 +237,30 @@ if "skin" in MATS:
 print("export: textures %.1fs, %.1f MB" % (time.time() - t0, sum(tex_bytes.values()) / 1e6))
 
 # ---------------------------------------------------------------- instances and prototypes
+if "rockmass" in MATS:  # soft moss cushions on the rock's upward faces, where the vertex moss is thick
+    mass = bpy.data.objects["kit_cliff_mass"]
+    me_ = mass.data
+    M_ = np.array(mass.matrix_world)
+    vv = np.empty(len(me_.vertices) * 3, np.float32); me_.vertices.foreach_get("co", vv)
+    pp = [np.array([vv.reshape(-1, 3)[v] @ M_[:3, :3].T + M_[:3, 3] for v in p_.vertices]) for p_ in me_.polygons]
+    rng_ = np.random.default_rng(12)
+    pts = []
+    for p_, tri in zip(me_.polygons, pp):
+        if (M_[:3, :3] @ np.array(p_.normal))[2] < 0.5:
+            continue
+        for k in range(1, len(tri) - 1):
+            a_, b_, c_ = tri[0], tri[k], tri[k + 1]
+            n = rng_.poisson(np.linalg.norm(np.cross(b_ - a_, c_ - a_)) / 2 * 5.0)
+            for _ in range(n):
+                u, v = rng_.random(2)
+                if u + v > 1:
+                    u, v = 1 - u, 1 - v
+                q = a_ + u * (b_ - a_) + v * (c_ - a_)
+                if mnoise.noise(Vector(q) * 0.9 + Vector((6, 4.2, 7.8))) > -0.05:
+                    pts.append(q)
+    pts = np.array(pts)
+    kit.scatter_lumps(pts, SC, "#68a032", size=(0.1, 0.28), squash=0.5, seed=20, name="kit_clutter_moss")
+    print("export: %d moss cushions" % len(pts))
 dg = bpy.context.evaluated_depsgraph_get()
 scatter_names = {o.name for c in ("kit_grass", "kit_clutter") if c in bpy.data.collections for o in bpy.data.collections[c].objects}
 scatter_names |= {o.name for o in bpy.data.objects if o.name.startswith(("kit_vines", "kit_ledge")) and o.type == "MESH"}
@@ -376,6 +404,30 @@ def thin_cores(p, n, c, uv, m):
             np.concatenate([np.full(q.size // 3, MAT_ID["leaf_core"]), m[rest]]))
 
 
+ROCK = [dds.to_linear(np.array(c) / 255) for c in ((233, 185, 140), (215, 143, 102), (179, 106, 74), (201, 160, 138))]  # light, sandstone, rust, cool
+
+
+def rock_colors(o, co, vi, cn):
+    """The rock mass's own colour per corner, over a grey detail tile: strata that wander, cool and rust patches, darker undersides, and moss
+    that fades in over smoothed normals and noise instead of lighting whole facets."""
+    M = np.array(o.matrix_world)
+    w = co @ M[:3, :3].T + M[:3, 3]
+    key = np.unique(np.round(co, 3), axis=0, return_inverse=True)[1].ravel()
+    nrm = np.zeros((key.max() + 1, 3))
+    np.add.at(nrm, key[vi], cn)
+    nz = (nrm[key] / np.maximum(np.linalg.norm(nrm[key], axis=1, keepdims=True), 1e-9))[:, 2]
+    nse = lambda s, k: np.array([mnoise.noise(Vector(p) * s + Vector((k, k * 0.7, k * 1.3))) for p in w])
+    band = 0.5 + 0.5 * np.sin(6.2832 * (w[:, 2] * 1.1 + 0.9 * nse(0.35, 1)))
+    t = np.clip(0.55 * band + 0.45 * (nse(0.22, 2) * 0.5 + 0.5), 0, 1)[:, None]
+    c = np.where(t < 0.5, ROCK[1] * (1 - 2 * t) + ROCK[0] * 2 * t, ROCK[1] * (2 - 2 * t) + ROCK[2] * (2 * t - 1))
+    patch = smooth(nse(0.5, 3), 0.15, 0.55)[:, None]
+    c = c * (1 - 0.6 * patch) + ROCK[3] * 0.6 * patch
+    c = c * (0.62 + 0.38 * smooth(nz, -0.7, 0.2))[:, None] * (1 + 0.1 * nse(2.5, 4))[:, None]
+    m = smooth(nz + 0.35 * nse(1.1, 5) - 0.02, 0.4, 0.8)[:, None]
+    moss = MOSS * 1.3 * (1 + 0.4 * np.array([nse(0.9, 6)]).T)
+    return (c * (1 - m) + moss * m)[vi]
+
+
 def tris_of(o, world):
     """Corner arrays of an object in game space: (pos, normal, colour, uv, material id), three per triangle."""
     me = o.data
@@ -392,7 +444,9 @@ def tris_of(o, world):
         uv[:, 1] = 1 - uv[:, 1]  # Direct3D's v runs down from the image's top row
     rank = grass_names.index(o.name) if o.name in grass_names else 0
     col = corner_colors(o, co, rank)
-    if o.name.startswith("kit_cliff_mass"):  # the graphs' moss on upward faces, as a tint over the tile
+    if o.name == "kit_cliff_mass" and "rockmass" in MATS:
+        col = rock_colors(o, co, vi, cn)
+    elif o.name.startswith("kit_cliff_mass"):  # the graphs' moss on upward faces, as a tint over the tile
         key, amount = ("boulder", 0.5) if "rubble" in o.name else ("cliff", 1.0)
         t = (smooth(cn[:, 2], 0.55, 0.8) * amount)[:, None]
         col = col * (1 - t) + np.clip(MOSS / tile_mean[key], 0, 1)[None] * t
