@@ -9,6 +9,8 @@ struct IDirect3DIndexBuffer9;
 int hd_load(hd_dev d, int scene);       // 0: no data for this scene
 void hd_unload(void);
 int hd_loaded(void);
+void hd_sprite_swap(struct IDirect3DDevice9 *d, unsigned long long hash); // the Remaster art for a spin dust puff or crumb card, until hd_sprite_restore
+void hd_sprite_restore(struct IDirect3DDevice9 *d);
 void hd_reset(void);                    // before a device Reset
 int capture_tests(void);                // tests=1 in the ini
 int hd_lost(void);                      // since the last call, a Reset dropped the scene's data
