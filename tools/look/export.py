@@ -2160,6 +2160,9 @@ for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
         if fnmatch.fnmatch(label, pat):
             glows[h] = (power, *(span or (0.0, 1.0)), 2 if span else 0)
             break
+    for pat, power in LEVEL.get("beams", ()):
+        if fnmatch.fnmatch(label, pat):
+            glows[h] = (power, 0.0, 1.0, 3)
     if "shadowsub" in label:
         shade.add(h)
     elif role in HIDDEN_ROLES or role == LEVEL.get("dome") or label in (LEVEL.get("wire"), LEVEL.get("chain"), LEVEL.get("grill")):

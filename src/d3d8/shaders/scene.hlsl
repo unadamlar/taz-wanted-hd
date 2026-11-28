@@ -31,7 +31,7 @@ float4 MASK2     : register(c21);
 float4 MWEIGHT   : register(c22);
 float4 MWEIGHT2  : register(c23);
 float4 CHARK     : register(c24);   // characters: texture on, colour on, scale, as the game's stage 0
-float4 EMIT      : register(c26);   // glow: strength, lo, 1 / (hi - lo); w: baked-light exponent, 0 keeps vertex colours
+float4 EMIT      : register(c26);   // glow: strength, lo (-100: a light beam), 1 / (hi - lo); w: baked-light exponent, 0 keeps vertex colours
 float4 HOLD      : register(c28);   // x: how much painted surfaces keep their colour through the tone curve; y exposure, z contrast, w lowest shadowed height
 float4 UNBAKE    : register(c29);   // x: how much of the baked light's tint a night level keeps
 float4 LGRID     : register(c27);   // lights: grid x0, z0, 1 / cell, 1 if the level has any
@@ -197,6 +197,16 @@ float3 local_lights(float3 n, float3 w)
     return sum;
 }
 
+// What a lamp shows of a surface. Blades and leaves take less of it and lose colour: lawn beside a lamp read as daylight.
+float3 lamp_albedo(float3 a)
+{
+#ifdef CUT
+    return lerp(a, dot(a, float3(0.3, 0.59, 0.11)), 0.5) * 0.5;
+#else
+    return a;
+#endif
+}
+
 float3 shade(float3 albedo, float3 n, float3 w, float2 vpos, float ao, float spec_mask)
 {
     float3 v = normalize(EYE.xyz - w);
@@ -208,7 +218,7 @@ float3 shade(float3 albedo, float3 n, float3 w, float2 vpos, float ao, float spe
     float sp = spec_mask * pow(saturate(dot(n, h)), gloss) * (gloss + 2) * 0.012;
     // Shadows dim lamps too: removing only the blue moonlight left a yellow stain in lamp pools.
     float3 lamps = local_lights(n, w) * (nl > 0 ? 0.6 + 0.4 * sh : 1);
-    return albedo * (amb + SUN_COL.rgb * nl * sh + lamps) + SUN_COL.rgb * sp * nl * sh;
+    return albedo * (amb + SUN_COL.rgb * nl * sh) + lamp_albedo(albedo) * lamps + SUN_COL.rgb * sp * nl * sh;
 }
 
 float3 fogged(float3 c, float3 w)
@@ -284,6 +294,11 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
 {
     float4 tex = tex2D(BASE, i.uv);
     float3 vc = i.c.rgb;
+    if (EMIT.y < -50 && i.c.a < 0.45) {
+        // A searchlight's cone (the game fades its vertex alpha along it): light in the air, thinner towards the rim.
+        float rim = abs(dot(normalize(i.n), normalize(EYE.xyz - i.wp.xyz)));
+        return float4(to_gamma(to_linear(saturate(tex.rgb * vc * 2)) * EMIT.x), i.c.a * 2 * (0.45 + 0.55 * rim));
+    }
     // A night level's colour is baked into its vertices as blue light: keep how bright, not the tint.
     if (EMIT.w > 0) {
         float m = max(vc.r, max(vc.g, vc.b));
