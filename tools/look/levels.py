@@ -70,6 +70,7 @@ ZOO_TILES = {
     "d_rock": dict(set="rock061", period=3.0, px=1024, detail=0.75, triplanar=True, rough=0.85),
     "d_stone": dict(set="old_sandstone", period=2.6, px=1024, detail=0.7, triplanar=True, rough=0.8),
     "d_ice": dict(set="boulder_dry", period=4.5, px=1024, detail=0.12, triplanar=True, rough=0.35, normal=0.35),
+    "rockmass": dict(set="rock061", period=3.4, px=1024, detail=0.3, triplanar=True, rough=0.9, normal=0.7),  # the zoo's rebuilt cliffs: grain over their own vertex colour
 }
 
 # ---- city hub (scene 8): night. The game's colour is blue light baked into vertices over pale textures.
