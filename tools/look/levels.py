@@ -234,9 +234,11 @@ SAFARI_DETAIL = [
     ("safari/textures/electricfencewall*", "d_stone"), ("safari/textures/guardtower*", "d_stone"), ("safari/textures/bridgepiller", "d_stone"),
     ("safari/textures/trunk*", "d_bark"), ("safari/textures/safwarmwood*", "d_bark"), ("safari/textures/tazwood*", "d_bark"),
     ("safari/textures/treeinternal", "d_bark"), ("safari/textures/palmbark", "d_bark"), ("safari/textures/hutwood", "d_bark"),
+    ("safari/textures/pestsaf0[45]", "d_turf"),  # the purple and blue plateaus: flat paint, grown over through paint_lawns
 ]
 SAFARI_TILES = dict(d_rock=dict(ZOO_TILES["d_rock"], detail=0.38), d_stone=dict(ZOO_TILES["d_stone"], detail=0.45),
-                    d_bark=dict(set="bark", period=1.6, px=1024, detail=0.6, triplanar=True, rough=0.8))
+                    d_bark=dict(set="bark", period=1.6, px=1024, detail=0.6, triplanar=True, rough=0.8),
+                    d_turf=dict(made="turf", period=2.4, px=1024, detail=0.5, rough=0.92, normal=0.8))
 SAFARI_HAND = {
     "camera_B": dict(loc=(0.0, -20.0, 2.0), look_at=(0.0, 0.0, -2.0), lens=16.0),
     "camera_C": dict(loc=(20.0, 0.0, 2.0), look_at=(0.0, 0.0, -2.0), lens=16.0),
@@ -681,7 +683,8 @@ LEVELS = {
                     binds={"snow": (("d_ice", 4, -1.0, 0.0), ("snowfield", 3, 0.66, 0.82))},
                     lumps=dict(roles=("snow",), density=0.2, colour="#f4f9ff"), island_boxes=True, sky_gain=1.35, night_sky=False, ground_tint=(0.74, 0.67, 0.59), tints={"snowfield": (0.88, 0.9, 0.94)}),
     "safari": dict(scene=5, pak="safari", blend="zoo-levels/safari/safari.blend", out="zoo-levels/safari/pass1", rules=SAFARI_RULES, hand=SAFARI_HAND,
-                   look=SAFARI_LOOK, hdri=None, hdri_rotation=0.0, hub=(-79.0, -64.0, 71.0, 80.0), sky_panels=True, night_sky=False, grass_density=30.0, island_boxes=True, sea="#0f6f9a",
+                   look=SAFARI_LOOK, hdri=None, hdri_rotation=0.0, hub=(-79.0, -64.0, 71.0, 80.0), sky_panels=True, night_sky=False, grass_density=30.0, island_boxes=True, sea="#0f6f9a", sea_plane=450.0,
+                   paint_lawns={"safari/textures/pestsaf04": "9c20e0", "safari/textures/pestsaf05": "448fda"},
                    card_models=(("safari/textures/*bush*", "bush"), ("safari/textures/plantspike*", "flower"), ("safari/textures/bigtazleaf", "leaf"),
                                 ("safari/textures/leaf01", "leaf"), ("safari/textures/*sign*", "sign"), ("safari/textures/american_arrow", "sign")),
                    captures=("zoo-levels/safari/world-hero.bin", "zoo-levels/safari/world-sweep-a.bin", "zoo-levels/safari/world-sweep-b.bin"),
@@ -690,7 +693,7 @@ LEVELS = {
     "aqua": dict(scene=6, pak="aqua", blend="zoo-levels/aqua/aqua.blend", out="zoo-levels/aqua/pass1", rules=AQUA_RULES, hand=AQUA_HAND,
                  look=AQUA_LOOK, hdri=None, hdri_rotation=0.0, hub=(-96.0, -79.0, 116.0, 127.0), sky_panels=True, night_sky=False, clutter=False, island_boxes=True,
                  captures=("zoo-levels/aqua/world-hero.bin", "zoo-levels/aqua/world-sweep-a.bin", "zoo-levels/aqua/world-sweep-b.bin"),
-                 materials=tuple(AQUA_TILES) + ("dirt", "water", "water_bed"), tiles=AQUA_TILES, detail=AQUA_DETAIL, sky_gain=1.3, foam=0, water_walls=False, sea="#5f9a9c", sea_horizon="#58aab8", ground_tint=(0.69, 0.6, 0.47)),
+                 materials=tuple(AQUA_TILES) + ("dirt", "water", "water_bed"), tiles=AQUA_TILES, detail=AQUA_DETAIL, sky_gain=1.3, foam=0, water_walls=False, sea="#5f9a9c", sea_horizon="#58aab8", sea_plane=0.0, ground_tint=(0.69, 0.6, 0.47)),
     "zooboss": dict(scene=7, pak="zooboss", blend="zoo-levels/zooboss/zooboss.blend", out="zoo-levels/zooboss/pass1", rules=ZOOBOSS_RULES, hand=ZOOBOSS_HAND,
                     look=ZOOBOSS_LOOK, hdri=None, hdri_rotation=0.0, hub=(-30.0, -30.0, 30.0, 27.0), sky_panels=True, night_sky=False, clutter=False,
                     island_boxes=True, grass_density=40.0, skin=dict(tile=520.0, grain=0.18), char_keep=0.8, fog_color="#ffc090", ground_tint=(0.72, 0.6, 0.5), sky_gain=1.25,

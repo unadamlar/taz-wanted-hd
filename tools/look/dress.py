@@ -695,6 +695,11 @@ def blender_main(argv):
             covers.append(overlay)
         grass = kit.scatter_grass(live, SCALE, points=(P, N, hm), blockers=None if L.get("clear_islands") else covers, exclude=gameplay_boxes, seed=3,
                                   **L.get("grass_opts", {})) if len(P) else []
+        for pat, hex_ in L.get("paint_lawns", {}).items():  # flat turf painted another colour: the same grass in that colour
+            pl = kit.sample_surface_ex(live, lambda o: named(o, (pat,)) & _up(o, 0.35), dens, 14, hub)
+            if len(pl["P"]):
+                grass += kit.scatter_grass(live, SCALE, points=(pl["P"], pl["N"], np.ones(len(pl["P"]))), blockers=covers, exclude=gameplay_boxes, seed=5,
+                                           name="kit_grass_" + hex_, **{**L.get("grass_opts", {}), "flowers": 0.0, "weeds": 0.0})
 
         def clutter_sampler(density, seed):
             r, g = ground_info(density, seed)

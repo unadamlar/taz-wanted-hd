@@ -262,12 +262,14 @@ if "rockmass" in MATS:  # soft moss cushions on the rock's upward faces, where t
     kit.scatter_lumps(pts, SC, "#68a032", size=(0.1, 0.28), squash=0.5, seed=20, name="kit_clutter_moss")
     print("export: %d moss cushions" % len(pts))
 dg = bpy.context.evaluated_depsgraph_get()
-scatter_names = {o.name for c in ("kit_grass", "kit_clutter") if c in bpy.data.collections for o in bpy.data.collections[c].objects}
+scatter_names = {o.name for c in bpy.data.collections if c.name == "kit_clutter" or c.name.startswith("kit_grass") for o in c.objects}
 scatter_names |= {o.name for o in bpy.data.objects if o.name.startswith(("kit_vines", "kit_ledge")) and o.type == "MESH"}
 inst = collections.defaultdict(list)
+painted = collections.defaultdict(list)  # grass on a lawn painted another colour (kit_grass_<hex>): colour -> matrices
 for i in dg.object_instances:
     if i.is_instance and i.parent and i.parent.original.name in scatter_names:
-        inst[i.object.original.name].append(np.array(i.matrix_world, np.float32))
+        part = i.parent.original.name.split("_")
+        (painted[part[2]] if len(part) == 4 and part[1] == "grass" else inst[i.object.original.name]).append(np.array(i.matrix_world, np.float32))
 props = [o for o in (bpy.data.collections["kit_props"].objects if "kit_props" in bpy.data.collections else []) if o.type == "MESH" and len(o.data.polygons)]
 
 
@@ -289,15 +291,20 @@ def ramp(t):
 
 # grass variants ordered by tip colour; instances pick by the kit's patch noise so the lawn keeps its colour patches
 grass_names = sorted(n for n in inst if n.startswith("kit_v_grass"))
-if grass_names:
-    mats = [m for n in grass_names for m in inst[n]]
+
+
+def by_patch(names, mats):
     rng = np.random.default_rng(11)
     v = np.array([(mnoise.noise(Vector(m[:3, 3]) * 0.3 / SC) + 1) / 2 * 0.8 for m in mats]) + rng.random(len(mats)) * 0.35
     order = np.argsort(v)
-    for n in grass_names:
+    for n in names:
         inst[n] = []
     for rank, idx in enumerate(order):
-        inst[grass_names[rank * len(grass_names) // len(order)]].append(mats[idx])
+        inst[names[rank * len(names) // len(order)]].append(mats[idx])
+
+
+if grass_names:
+    by_patch(grass_names, [m for n in grass_names for m in inst[n]])
 
 
 def smooth(x, lo, hi):
@@ -325,6 +332,12 @@ for n in grass_names:
     bm.free()
 
 
+
+for hex_, mats in painted.items() if grass_names else ():  # the same tufts again, coloured in corner_colors
+    for n in grass_names:
+        o = bpy.data.objects[n].copy()
+        o.data, o.name = o.data.copy(), n + "@" + hex_
+    by_patch([n + "@" + hex_ for n in grass_names], mats)
 
 # flat-coloured variants: albedo through Cycles into a corner colour attribute
 flat = [bpy.data.objects[n] for n in sorted(inst) if not n.startswith(("kit_v_grass", "kit_v_bush", "kit_v_vine"))]
@@ -357,6 +370,9 @@ def corner_colors(o, co, grass_rank):
         me.attributes["kit_tip"].data.foreach_get("value", tip)
         vi = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", vi)
         t = (tip[vi] ** 0.8)[:, None]
+        if "@" in o.name:  # dark root to a tip around the paint's colour
+            paint = np.array(kit.srgb("#" + o.name.split("@")[1]), np.float32)
+            return paint[None] * 0.3 * (1 - t) + (paint * (0.75 + 0.6 * (grass_rank + 0.5) / 8))[None] * t
         return np.array(kit.srgb("#1e4410"))[None] * (1 - t) + ramp(0.2 + 0.77 * (grass_rank + 0.5) / 8)[None] * t
     if "look_bake" in me.color_attributes:
         c = np.empty(nl * 4, np.float32)
@@ -442,7 +458,7 @@ def tris_of(o, world):
     if me.uv_layers:
         me.uv_layers[0].data.foreach_get("uv", uv.ravel())
         uv[:, 1] = 1 - uv[:, 1]  # Direct3D's v runs down from the image's top row
-    rank = grass_names.index(o.name) if o.name in grass_names else 0
+    rank = grass_names.index(o.name.split("@")[0]) if o.name.split("@")[0] in grass_names else 0
     col = corner_colors(o, co, rank)
     if o.name == "kit_cliff_mass" and "rockmass" in MATS:
         col = rock_colors(o, co, vi, cn)
@@ -539,6 +555,15 @@ if water:
     water_y = float(np.median(wp[:, 1]))
 else:
     water_y = 0.0
+sea_proto = None
+if "sea_plane" in LEVEL and water:  # open sea out to the horizon: that far under the level's water, or level with it around the game's own sheet
+    drop, far = LEVEL["sea_plane"], 600000.0
+    lo, hi = (wp[:, [0, 2]].min(0), wp[:, [0, 2]].max(0)) if drop == 0 else (np.zeros(2), np.zeros(2))
+    xs, zs = [-far, lo[0], hi[0], far], [-far, lo[1], hi[1], far]
+    sp = np.array([(x, water_y - drop, z) for i in range(3) for j in range(3) if (i, j) != (1, 1) or drop
+                   for x, z in ((xs[i], zs[j]), (xs[i + 1], zs[j]), (xs[i + 1], zs[j + 1]), (xs[i], zs[j]), (xs[i + 1], zs[j + 1]), (xs[i], zs[j + 1]))], np.float32)
+    sea_proto = add_proto("sea_surface", sp, np.tile([0, 1, 0], (len(sp), 1)).astype(np.float32), np.ones((len(sp), 3), np.float32),
+                          sp[:, [0, 2]] / MATS["water"][4], np.full(len(sp), MAT_ID["water"]))
 
 # The dressing hides a fence texture only near kit fences, but the game can only hide a whole texture:
 # faces that stayed visible are redrawn from the look data with the same HD texture.
@@ -2159,6 +2184,9 @@ for pi, rows in place:
         cells[cell][pi].append(np.asarray(r, np.float32))
         b = boxes.get(cell)
         boxes[cell] = (np.minimum(b[0], w.min(0)), np.maximum(b[1], w.max(0))) if b else (w.min(0), w.max(0))
+if sea_proto is not None:  # a chunk of its own, so the level's chunks keep their sizes
+    cells[(1 << 20, 0)][sea_proto].append(IDENT)
+    boxes[(1 << 20, 0)] = (protos[sea_proto]["p"].min(0), protos[sea_proto]["p"].max(0))
 rng = random.Random(1)
 for cell in cells.values():
     for runs in cell.values():

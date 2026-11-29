@@ -34,10 +34,17 @@ def sand(px):
     return np.repeat(shade, 3, 2).astype(np.float32), _normal(0.35 * ripple + 0.12 * grain, px / 22)
 
 
+def turf(px):
+    """Soft mottling and fine grain, grey: the soil between blades of a lawn the game paints one colour."""
+    patch, grain = _noise(px, 1.8, 5), _noise(px, 0.6, 6)
+    shade = (0.8 + 0.25 * patch + 0.25 * (grain - 0.5))[..., None]
+    return np.repeat(shade, 3, 2).astype(np.float32), _normal(0.3 * patch + 0.2 * grain, px / 20)
+
+
 def smooth(px):
     """No grain or relief: painted plastic and glass that only needs a shine."""
     return np.full((px, px, 3), 0.5, np.float32), np.dstack([np.full((px, px), 0.5, np.float32)] * 2 + [np.ones((px, px), np.float32)])
 
 
 def tile(kind, px):
-    return {"snow": snow, "sand": sand, "smooth": smooth}[kind](px)
+    return {"snow": snow, "sand": sand, "smooth": smooth, "turf": turf}[kind](px)
