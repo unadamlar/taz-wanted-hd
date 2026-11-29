@@ -193,6 +193,7 @@ static BYTE *crop(BYTE *px, UINT *w, UINT *h, const struct name_entry *n)
 
 // One split image's tiles come in a row, HD and Remaster alternating: each is decoded once.
 static struct { BYTE *px; UINT w, h; char path[MAX_PATH]; } whole[2];
+static DWORD whole_used;
 
 static BYTE *read_tile(const char *path, int own, UINT *w, UINT *h)
 {
@@ -201,6 +202,7 @@ static BYTE *read_tile(const char *path, int own, UINT *w, UINT *h)
         whole[own].px = image_read(path, &whole[own].w, &whole[own].h);
         strcpy(whole[own].path, whole[own].px ? path : "");
     }
+    whole_used = GetTickCount();
     size_t n = (size_t)whole[own].w * whole[own].h * 4;
     BYTE *px = whole[own].px ? malloc(n) : NULL;
     if (px) memcpy(px, whole[own].px, n), *w = whole[own].w, *h = whole[own].h;
@@ -219,7 +221,9 @@ static DWORD WINAPI worker(void *arg)
             if (j) *from = j->next;
             LeaveCriticalSection(&lock);
             if (!j) break;
-            if (!j->crop)
+            // Level textures are decoded between a screen's tiles: dropping the images at once made every tile
+            // decode them again (about 0.1 s each while the game waits).
+            if (!j->crop && GetTickCount() - whole_used > 1000)
                 for (int k = 0; k < 2; k++) free(whole[k].px), whole[k].px = NULL, whole[k].path[0] = 0;
 
             if (j->dump) {
