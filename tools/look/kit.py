@@ -2091,98 +2091,156 @@ def scatter_lumps(P, scale, colour, *, size=(0.14, 0.42), squash=0.42, seed=8, n
 
 
 def palm_fronds(tris, scale=1.0, *, seed=6, name="kit_palm", coll=None):
-    """Palm canopies rebuilt from the game's flat star-shaped frond cards (world triangles, n x 3 x 3): each frond keeps
-    its hub, tip and height profile, and becomes a stem with drooping leaflets. Colours go in look_bake, read as is."""
+    """Build layered palm crowns around the trunk sockets and radial tips of the captured cards."""
     rng = np.random.default_rng(seed)
-    key = np.round(np.sort(tris, axis=1), 2).reshape(-1, 9)
-    tris = tris[np.unique(key, axis=0, return_index=True)[1]]  # hero and sweep captures repeat draws
     V, inv = np.unique(np.round(tris.reshape(-1, 3), 3), axis=0, return_inverse=True)
+    # The hero and sweep can include the same draw with a different vertex order.
+    triangles = np.unique(np.sort(inv.reshape(-1, 3), axis=1), axis=0)
+    degree = np.bincount(triangles.ravel(), minlength=len(V))
     par = np.arange(len(V))
+
     def root(a):
         while par[a] != a:
             par[a] = par[par[a]]
             a = par[a]
         return a
-    for t in inv.reshape(-1, 3):
-        for j in (1, 2):
-            par[root(t[j])] = root(t[0])
+
+    for a, b, c in triangles:
+        par[root(b)] = par[root(c)] = root(a)
     groups = {}
     for i in range(len(V)):
         groups.setdefault(root(i), []).append(i)
-    dark, light = np.array(srgb("#2c6a1b")), np.array(srgb("#7dc23c"))
+
+    shade = np.array(srgb("#386e29"))
+    green = np.array(srgb("#67aa35"))
+    gold = np.array(srgb("#92bf48"))
+    stem_color = np.array(srgb("#779247"))
     P, F, C = [], [], []
     up = np.array((0.0, 0.0, 1.0))
 
-    def quad_strip(path, r):
-        """Three-sided stem along path."""
+    def add_stem(path, length):
+        """Taper the rachis from the trunk to the tip."""
         t = np.gradient(path, axis=0)
         t /= np.linalg.norm(t, axis=1, keepdims=True)
         side = np.cross(t, up)
-        side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-6)
+        side /= np.linalg.norm(side, axis=1, keepdims=True)
         top = np.cross(side, t)
         k0 = len(P)
-        for q, sd, tp in zip(path, side, top):
-            for a in (0, 2.09, 4.19):
-                P.append(q + r * (np.cos(a) * sd + np.sin(a) * tp))
-                C.append(dark * 0.8)
+        for q, sd, tp, u in zip(path, side, top, np.linspace(0, 1, len(path))):
+            r = length * (0.002 + 0.03 * (1 - u) ** 1.4)
+            for off in (tp, sd, -tp, -sd):
+                P.append(q + r * off)
+                C.append(stem_color * (0.75 + 0.25 * u))
         for i in range(len(path) - 1):
-            for j in range(3):
-                a, b = k0 + 3 * i + j, k0 + 3 * i + (j + 1) % 3
-                F.append((a, b, b + 3, a + 3))
+            for j in range(4):
+                a, b = k0 + 4 * i + j, k0 + 4 * i + (j + 1) % 4
+                F.append((a, b, b + 4, a + 4))
+
+    def add_leaflet(q, outward, forward, reach, width, sweep, fall, color):
+        """A pointed leaf with a raised midrib and curled margins."""
+        k = len(P)
+        P.append(q)
+        C.append(color * 0.70)
+        top = np.array((-forward[2] * forward[0], -forward[2] * forward[1], 1.0))
+        top /= np.linalg.norm(top)
+        for v, profile in ((0.25, 0.88), (0.55, 1.0), (0.80, 0.61), (1.0, 0.0)):
+            along = v * (sweep + 0.32 * v)
+            lift = 0.18 * v * (1 - v) - fall * v * v
+            center = q + reach * (outward * v + forward * along + up * lift)
+            tint = color * (0.90 + 0.14 * v)
+            if profile == 0.0:
+                P.append(center)
+                C.append(tint)
+                continue
+            axis = np.cross(outward + forward * (sweep + 0.64 * v), top)
+            axis /= np.linalg.norm(axis)
+            w = profile * width
+            P.extend((center - w * (axis + 0.27 * top), center, center + w * (axis - 0.39 * top)))
+            C.extend((tint * 0.91, tint * 1.13, tint * 0.85))
+        F.extend(((k, k + 2, k + 1), (k, k + 3, k + 2)))
+        for a in (k + 1, k + 4):
+            F.extend(((a, a + 1, a + 4, a + 3), (a + 1, a + 2, a + 5, a + 4)))
+        F.extend(((k + 7, k + 8, k + 10), (k + 8, k + 9, k + 10)))
+
+    def add_frond(start, end, rise, spread, color):
+        delta = end - start
+        length = np.linalg.norm(delta[:2])
+        forward = np.r_[delta[:2] / length, 0.0]
+        side = np.cross(forward, up)
+        curve = side * rng.uniform(-0.08, 0.08) * length + up * rise
+
+        def spine(u):
+            return start + delta * u + curve * (4 * u * (1 - u))
+
+        add_stem(np.array([spine(u) for u in np.linspace(0, 1, 13)]), length)
+        rows = int(np.clip(round(length / (0.18 * scale)), 8, 21))
+        step = 0.84 / rows
+        for sign in (-1, 1):
+            for j in range(rows):
+                # Stagger the two sides and leave narrow slits between the curling tips.
+                u = 0.09 + step * (j + (0.36 if sign == 1 else 0.64) + rng.uniform(-0.10, 0.10))
+                tangent = delta + curve * (4 * (1 - 2 * u))
+                tangent /= np.linalg.norm(tangent[:2])
+                outward = np.cross(tangent, up) * sign
+                envelope = np.sin(np.pi * ((u - 0.04) / 0.96) ** 0.73)
+                reach = spread * envelope ** 0.80 * rng.uniform(0.89, 1.11)
+                width = length * step * 1.10 * envelope ** 0.45
+                tint = color * (0.83 + 0.17 * u) * rng.uniform(0.90, 1.10)
+                add_leaflet(spine(u), outward, tangent, reach, width, 0.18 + 0.20 * u, 0.18 + 0.15 * u, tint)
+        lead = 0.88
+        # Taper the last row into a single blade along the rachis.
+        terminal = end - spine(lead)
+        terminal_length = np.linalg.norm(terminal)
+        add_leaflet(spine(lead), terminal / terminal_length, np.zeros(3), terminal_length, length * step * 0.45, 0, 0, color)
 
     fronds = 0
     for g in groups.values():
         pts = V[g]
         if len(pts) < 6:
             continue
-        hub_xy = pts[:, :2].mean(0)
-        d = pts[:, :2] - hub_xy
-        rr, th = np.hypot(d[:, 0], d[:, 1]), np.arctan2(d[:, 1], d[:, 0])
-        R = rr.max()
-        hub = np.array((*hub_xy, pts[rr < 0.2 * R, 2].max() if (rr < 0.2 * R).any() else pts[:, 2].max()))
+        rr = np.linalg.norm(pts[:, :2] - pts[:, :2].mean(0), axis=1)
+        inner = np.flatnonzero(rr <= 0.22 * rr.max())
+        # The central fan vertex sits on the trunk, and has more incident faces than the card edges.
+        i = inner[np.argmax(degree[np.asarray(g)[inner]])] if len(inner) else rr.argmin()
+        hub = pts[i]
+        d = pts[:, :2] - hub[:2]
+        rr, th = np.linalg.norm(d, axis=1), np.arctan2(d[:, 1], d[:, 0])
+        radius = rr.max()
+        if radius <= 0.01 * scale:
+            continue
         tips = []
-        for i in np.argsort(-rr):  # farthest points first, one tip per 30 degrees
-            if rr[i] < 0.55 * R:
+        for i in np.argsort(-rr):
+            if rr[i] < 0.55 * radius:
                 break
             if all(abs((th[i] - th[j] + np.pi) % (2 * np.pi) - np.pi) > 0.52 for j in tips):
                 tips.append(i)
-        for i in tips:
-            near = np.abs((th - th[i] + np.pi) % (2 * np.pi) - np.pi) < 0.35
-            x, z = np.r_[0.0, rr[near]], np.r_[hub[2], pts[near, 2]]
-            fit = np.polyfit(x, z, 2 if len(x) > 3 else 1)
-            half = max(np.max(rr[near] * np.abs(np.sin(th[near] - th[i]))), 0.12 * rr[i])
-            n = 14
-            s = np.linspace(0, 1, n)
-            path = np.c_[hub_xy + np.outer(s, d[i]), np.polyval(fit, s * rr[i])]
-            quad_strip(path, 0.035 * scale)
-            t = np.gradient(path, axis=0)
-            t /= np.linalg.norm(t, axis=1, keepdims=True)
-            leaves = max(12, int(rr[i] / (0.06 * scale)))
-            for k in range(leaves):
-                u = 0.08 + 0.9 * (k + 0.5) / leaves
-                q = np.array([np.interp(u, s, path[:, j]) for j in range(3)])
-                tk = np.array([np.interp(u, s, t[:, j]) for j in range(3)])
-                tk /= np.linalg.norm(tk)
-                sd = np.cross(tk, up)
-                sd /= max(np.linalg.norm(sd), 1e-6)
-                L = half * 1.35 * np.sin(np.pi * min(1, u * 1.15)) ** 0.6 + 0.08 * scale
-                w = 0.075 * scale
-                for side in (-1, 1):
-                    dirn = side * sd + 0.45 * tk - (0.25 + 0.35 * u) * up
-                    dirn /= np.linalg.norm(dirn)
-                    tip = q + dirn * L - up * 0.12 * L
-                    mid = q + dirn * L * 0.45
-                    k0 = len(P)
-                    P.extend([q, mid + tk * w, tip, mid - tk * w])
-                    c = dark + (light - dark) * np.clip(0.25 + 0.55 * u + rng.normal(0, 0.08), 0, 1)
-                    C.extend([c * 0.75, c, c * 1.08, c])
-                    F.extend([(k0, k0 + 1, k0 + 2), (k0, k0 + 2, k0 + 3)])
+        start = hub - 0.08 * scale * up
+        for j, i in enumerate(sorted(tips, key=lambda i: th[i])):
+            upper = j % 2
+            end = pts[i] + up * radius * (0.10 * upper - 0.04)
+            rise = rr[i] * (0.19 + 0.12 * upper)
+            spread = rr[i] * rng.uniform(0.28, 0.34)
+            color = shade + (green - shade) * rng.uniform(0.48 + 0.24 * upper, 0.77 + 0.23 * upper)
+            add_frond(start, end, rise, spread, color)
+            fronds += 1
+
+        # Short, upright new growth fills the crown and breaks up the ring of mature fronds.
+        turn = rng.uniform(0, 2 * np.pi)
+        for j in range(3):
+            angle = turn + j * 2 * np.pi / 3 + rng.uniform(-0.20, 0.20)
+            reach = radius * rng.uniform(0.43, 0.62)
+            end = hub + (reach * np.cos(angle), reach * np.sin(angle), radius * rng.uniform(0.17, 0.34))
+            color = green + (gold - green) * rng.uniform(0.25, 0.72)
+            add_frond(start, end, 0.065 * radius, 0.24 * reach, color)
             fronds += 1
     if not F:
         return None
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(p) for p in P], [], F)
-    me.materials.append(_flat("kit_palm_leaf", "#4d9a2c", 0.6))
+    me.polygons.foreach_set("use_smooth", np.ones(len(F), dtype=bool))
+    mat, b = _new_mat("kit_palm_leaf")
+    _finish(b, o(b("ShaderNodeAttribute", attribute_name="look_bake", attribute_type="GEOMETRY"), "Color"), 0.6)
+    me.materials.append(mat)
     col = me.color_attributes.new("look_bake", "FLOAT_COLOR", "CORNER")
     vi = np.empty(len(me.loops), np.int32)
     me.loops.foreach_get("vertex_index", vi)

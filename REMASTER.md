@@ -295,6 +295,16 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   Review images, logs and file hashes are in `extracted/look/reports/step12/visual/`. The user's full playtest comes next,
   followed by compatibility, packaging and release.
 
+## Looney Lagoon palms (2026-11-29)
+
+- Rebuilt ten palm crowns around the existing trunk sockets. The 80 mature fronds have tapered stems and broader,
+  folded leaflets. Thirty shorter upright fronds fill the centres, and the lower fronds have continuous tips.
+- The CPU export has 137,162 scene triangles. The other 379 prototypes, material bindings, textures and settings
+  match the previous export byte for byte. Verified under Proton from five matching views and through movement,
+  F5/F9, F11, pause and a Zoo hub round trip.
+- Installed the verified scene 6 binary in `play`. The comparison, previous binary, log and install hashes are in
+  `extracted/look/reports/palm-fronds/`. Runtime export is in `extracted/look/palm-fronds/runtime/`.
+
 ## How the pieces fit
 
 1. `taz-hd\world` trigger records the level (`capture.c`).
