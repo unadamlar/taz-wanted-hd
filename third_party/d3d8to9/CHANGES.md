@@ -15,3 +15,5 @@ Only the files that are built are kept. Compiled into the mod's `d3d8.dll` (see 
 - `SetVertexShader` refuses a deleted handle, as Direct3D 8 does; upstream followed the freed pointer.
 - `SetVertexShader` with an FVF code keeps that code as the current handle, so `GetVertexShader` answers without asking
   Direct3D 9 (whose bound shader the mod may have swapped for its own between draws).
+- `Direct3DVertexBuffer8::Release` tells the mod (`look_vb_freed`) when the last reference goes: the game releases a buffer
+  until none is left, so the mod can't keep one alive and must forget it instead.
