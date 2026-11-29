@@ -381,6 +381,7 @@ void look_after_draw(IDirect3DDevice8 *dev)
 {
     if (char_drawing) hd_char_alpha(d3d9_device(dev), 0), char_drawing = 0;
     if (glowing) hd_glow_end(d3d9_device(dev), glowing), glowing = 0;
+    hd_sprite_restore(d3d9_device(dev)); // before the game sets the next draw's texture or blend state
 }
 
 // A game draw with a solid replacement: drawn at the game's own transform, so it follows whatever the game does.
@@ -574,6 +575,21 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
 // uv). In the Remaster each piece becomes four along a curve through the same points, so the turn is round.
 const void *look_ribbon(D3DPRIMITIVETYPE type, UINT *count, const void *data, UINT stride)
 {
+    // The game draws white dust, then the same cards in black behind it (RGB zero, depth writes off).
+    // With soft translucent puffs that late black layer otherwise paints a dark trail over the white one.
+    static BYTE dust[4 * 32];
+    if (remaster() && textures_bound_hash(0) == 0xdef17f3bdc9bb1c5ULL && type == D3DPT_TRIANGLESTRIP && *count == 2 && stride == 32) {
+        int black = 1;
+        for (int i = 0; i < 4; i++) black &= !(*(const DWORD *)((const BYTE *)data + i * 32 + 16) & 0xffffff);
+        if (black) {
+            memcpy(dust, data, sizeof dust);
+            for (int i = 0; i < 4; i++) {
+                DWORD *c = (DWORD *)(dust + i * 32 + 16);
+                *c = (DWORD)((*c >> 24) * 0.12f) << 24;
+            }
+            return dust;
+        }
+    }
     enum { PAIRS = 6, CUT = 4 };
     static float out[((PAIRS - 1) * CUT + 1) * 2][9];
     if (type != D3DPT_TRIANGLESTRIP || *count != (PAIRS - 1) * 2 || stride != 36 || !remaster() || textures_bound_hash(0) != 0xb8b6b87b59c21d61ULL) return data;
@@ -608,7 +624,6 @@ int look_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT start,
 {
     stat_game++;
     DWORD vs = 0;
-    hd_sprite_restore(d3d9_device(dev));
     if (quick_bound && (api || !remaster() || (IDirect3DDevice8_GetVertexShader(dev, &vs), vs != 0x152))) quick_restore(dev);
     if (!remaster()) return 0;
     UINT64 t0 = ticks();

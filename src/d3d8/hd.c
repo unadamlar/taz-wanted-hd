@@ -215,7 +215,7 @@ static IDirect3DTexture9 *named_tex(hd_dev d, const char *name)
 
 // The bits Taz throws about are CPU-projected cards: his spin's dust puffs, sandwich crumbs and the flowers and leaves torn from plants
 // get lit, high-resolution art in the Remaster look (tools/look/sprites.py).
-// The game binds a texture once and draws many cards, so ours stays until the next draw of anything else puts the game's back.
+// Restore after each card: the game may change textures or alpha state before its next draw.
 static const struct { unsigned long long hash; const char *name; } sprites[] = {
     {0xdef17f3bdc9bb1c5ULL, "@cloudgrey"},  {0xb6e46f06a623f415ULL, "@crumb"},     {0x4f3c8240c31948e9ULL, "@flowerblue"},
     {0xd31a7436bc5e7d95ULL, "@flowerpink"}, {0x2fd951869b71c907ULL, "@fblu"},      {0x410c1f063b22215fULL, "@fred"},
@@ -224,9 +224,15 @@ static const struct { unsigned long long hash; const char *name; } sprites[] = {
     {0xe1f61ee0d7694489ULL, "@leaftree"},   {0xb8b6b87b59c21d61ULL, "@spin"}, // the tornado's ribbons, 3D strips
 };
 static IDirect3DBaseTexture9 *sprite_old;
+static DWORD sprite_zwrite;
+static int sprite_dust;
 void hd_sprite_restore(hd_dev d)
 {
     if (!sprite_old) return;
+    if (sprite_dust) {
+        IDirect3DDevice9_SetRenderState(d, D3DRS_ZWRITEENABLE, sprite_zwrite);
+        sprite_dust = 0;
+    }
     IDirect3DDevice9_SetTexture(d, 0, sprite_old);
     IDirect3DBaseTexture9_Release(sprite_old);
     sprite_old = NULL;
@@ -242,6 +248,12 @@ void hd_sprite_swap(hd_dev d, unsigned long long hash)
     if (!t) return;
     IDirect3DDevice9_GetTexture(d, 0, &sprite_old);
     IDirect3DDevice9_SetTexture(d, 0, (IDirect3DBaseTexture9 *)t);
+    if (hash == 0xdef17f3bdc9bb1c5ULL) {
+        IDirect3DDevice9_GetRenderState(d, D3DRS_ZWRITEENABLE, &sprite_zwrite);
+        // Overlapping translucent puffs must keep their feathered edges, rather than occluding one another.
+        IDirect3DDevice9_SetRenderState(d, D3DRS_ZWRITEENABLE, FALSE);
+        sprite_dust = 1;
+    }
 }
 
 static void defaults(void)

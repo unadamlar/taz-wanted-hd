@@ -170,6 +170,31 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   For the user to decide: lower-resolution AO or bloom (0.3-0.5 ms GPU, changes the picture); drawing the sky after the world (most of 0.34 ms GPU,
   changes draw order against the game's own backdrops).
 
+## Step 8 polish (2026-11-29)
+
+- Installed before this session: the zoo safari temple gate and ice palace arch (`c4f8c3b`), stronger tornado ribbons
+  (`5a20f41`), watchtower posts seated on stone plinths and vibrant pink-magenta castle paint (`0e726df`), and safari's
+  dyed plateau lawns with shaggy hanging moss (`1ce4504`). Evidence: `extracted/look/reports/step8/review-fixes.jpg`.
+- Taz hub (scene **18**, not the main menu's scene 1): the six painted cliff-top zigzag bands are shallow rounded sod
+  lips with drooping grass. The rock beneath uses companion rock paint, on the original faces at their original height.
+  `turf_edges` and `turf_underpaint` in `levels.py` drive the reusable treatment in `props3d.py` and `export.py`.
+  Data: `extracted/look/tazedge/runtime/scene18`; about 4.02M exported triangles, below the 8M scatter limit.
+- Spin dust: broad, translucent density replaces the strongly shaded scallops, and dust does not write depth.
+  The game's late black copies of the white puffs now give a faint underside instead of painting a dark trail over them.
+  Sprite textures and temporary state now restore immediately after each draw,
+  before the game can change state for another draw. Data: `extracted/look/tazedge/sprites/cloudgrey.dds`.
+- Looney Lagoon (scene 6): a separate model of its rotated castle, gate tunnel, terrace, tall keep and side tower, in the
+  zoo castle's pink-magenta stone and pale lilac trim. The bridge, chains and EXIT banner stay. Shared stone trim elsewhere
+  is preserved through `rebuilt_regions`, which replaces only static draw geometry inside the castle's bounds.
+  Data: `extracted/look/aquacastle/runtime/scene06`; castle 14,197 triangles. Reports: `extracted/look/reports/step8/tazedge/`
+  and `extracted/look/reports/step8/aquacastle/`.
+- Visually verified in the private `tazedge` copy, then installed into `~/Games/taz-agents/play` with a full reflink backup
+  at `~/Games/taz-agents/play-backup-2026-11-29-tazedge-aqua`. Review: `extracted/look/reports/step8/tazedge-aqua-review.jpg`.
+  Checked: fixed views, running/spinning, F11, pause, quickload, resize and level changes. One uncapped fixed-view spot
+  measurement at 2880x1800: 6.95 ms/frame, look code 2.75 ms; no controlled before/after performance comparison.
+- Remaining art work: other flat or boxy buildings across the hubs and levels. Ground-level painted lawn/path joins and
+  isolated green tufts painted on the Taz hub's lower cliffs are separate from the cliff-top lip treatment.
+
 ## How the pieces fit
 
 1. `taz-hd\world` trigger records the level (`capture.c`).
@@ -253,6 +278,11 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
 
 ## Known problems
 
+- Taz hub quickload (2026-11-29): saving shortly after arrival, spinning, then repeating F11 and F9 can hang in the game's
+  sound-buffer Release loop at `0x57adee`, with the sound record in the restored heap. Reproduced with the previously
+  installed DLL as well as the polish build, so it predates this batch. Ten loads after a later save were clean on the old
+  DLL. The earlier fix preserves the global 40-channel table; this case still needs investigation. Evidence:
+  `extracted/look/reports/step8/tazedge/baseline-matched-gdb.txt`, `final-hang-gdb.txt`, and the matching logs.
 - Fixed 2026-11-25 (`extracted/look/reports/step7/fixes/`): rules pages lost their HD and Remaster art after a resolution change (textures that
   survive a Reset now keep their replacements), and the map's Video preview now gets the Remaster pass. Not checked: the preview without MSAA, in
   maps other than Ghost Town's, or through a resolution change while it plays (it should fall back to HD).
@@ -292,7 +322,8 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
 - Zoo art fixed 2026-11-28 (`extracted/look/reports/step8/zoofix/`, data `extracted/look/zoofix/v2`, elephant `extracted/look/zoofix/meshes`):
   cliffs have their own rock colour and soft moss cushions, the elephant is a modelled one (`tools/elephant.py`), the moat bed shows through the water,
   the ice has more grain, and a warm fill keeps Taz's back readable with the sun behind him. In the playable copy (backup `play-backup-2026-11-28-zoo`).
-  Still open: the buildings (watchtower, kennel, ice palace, aquarium castle, temple gate) keep their low-poly shapes.
+  The zoo buildings were subsequently rebuilt; the safari temple gate, ice palace arch, watchtower post seating and
+  aquarium castle colours were verified and installed by 2026-11-29 (see Step 8).
 - Planet X: the red planet under the dome keeps its low-poly shape, craters and white crosses. Door shadows don't follow a door while it
   swings open. Coming back from it reloads the hub's look, a pause of about 0.5 s in the zoo.
 - The elephant's hide goes on any untextured character's mid-grey parts. An 18-leg walk found only the elephant, but did

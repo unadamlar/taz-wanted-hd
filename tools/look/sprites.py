@@ -46,7 +46,7 @@ def gauss(a, sigma):
 
 
 def puff(n=512, seed=4):
-    """A soft billowing dust cloud filling the card: round billows melted together, a lit top, a shaded underside, wispy edge."""
+    """Soft dust density, with broad wisps and no shaded rim. Many overlapping trail cards must blend together."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
     billows = [(0, 0.04, 0.56)]
@@ -61,14 +61,12 @@ def puff(n=512, seed=4):
     h = gauss(np.clip(h, 0, None), 4)
     env = np.clip(h / h.max(), 0, 1)
     noise = fbm(n, rng)
-    dens = env + 0.15 * noise * smooth(0.5, 0.05, env) * smooth(0.02, 0.2, gauss(env, 12))  # wisps only at the edge
-    alpha = smooth(0.0, 0.6, dens) ** 0.6 * smooth(1.0, 0.9, np.maximum(np.abs(x), np.abs(y)))  # a wide feathered edge: stacked puffs blend into one cloud
-    nrm = shade(h + 0.004 * gauss(noise, 2), n / 2 * 0.7)
-    lam = nrm @ LIGHT
-    v = 0.62 + 0.38 * np.clip(0.55 + 0.45 * lam, 0, 1) ** 1.5  # soft wrapped light: smoke scatters into its shadow side
-    v *= 0.84 + 0.16 * smooth(0.95, -0.5, y)  # the underside in shadow
-    v *= 1 - 0.18 * np.clip((gauss(h, 10) - h) * 25, 0, 1)  # the folds between billows
-    g = np.clip(v * 1.04, 0, 1)
+    radius = np.hypot(x, y * 1.05)
+    dens = (0.65 * np.exp(-3.6 * radius ** 2) + 0.35 * env) * np.clip(0.92 + 0.18 * noise, 0.6, 1.1)
+    alpha = 0.85 * smooth(0.025, 1.0, dens) ** 0.85 * smooth(1.0, 0.75, radius)
+    # Height-map lighting made every tightly spaced puff a dark-edged scallop, like scales.
+    # Dust scatters light through its volume: keep only a gentle broad variation.
+    g = np.clip(0.80 + 0.035 * gauss(noise, 14) + 0.025 * smooth(0.9, -0.8, y), 0, 1)
     rgb = np.dstack([g * 0.98, g * 0.99, g])
     return np.dstack([dds.to_srgb(rgb), alpha]).astype(np.float32)
 

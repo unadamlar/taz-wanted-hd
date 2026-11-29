@@ -680,6 +680,9 @@ LEVELS = {
                    captures=("planet/world-hero.bin", "planet/world-sweep-a.bin", "planet/world-sweep-b.bin"),
                    materials=tuple(TAZHUB_TILES) + ("lawn", "dirt", "water", "water_bed", "foam", "grass", "flat", "flat_wind"),
                    tiles=TAZHUB_TILES, detail=TAZHUB_DETAIL, fog_color="#7fc4f4",
+                   turf_edges=("tazhub/textures/tazwall0[1-6]a",),
+                   turf_underpaint={"tazhub/textures/tazwall%02da" % n: "tazhub/textures/tazwall%02d" % (2 if n == 3 else n) for n in range(1, 7)},
+                   rebuilt=("tazhub/textures/tazwall0[1-6]a",),
                    tints={"dirt": (1.5, 1.05, 0.62), "lawn": (0.32, 1.6, 0.3), "grass": (0.95, 1.5, 0.5), "water_bed": (0.85, 0.6, 0.42)}, night_sky=False, sky_gain=1.05, unbake=1.0, triplanar=("lawn",), island_boxes=True, water_flat=True, water_depth=2.5, water_color="#1c62d8", water_clarity=0.6, foam=0, water_walls=False,
                    binds={"ground": (("lawn", 0, 0.0, 1.0), ("dirt", 1, -0.14, -0.05)), "painted_lawn": (("lawn", 3, 0.085, 0.045),), "rock_lawn": (("lawn", 1, 0.0, -0.1),)},
                    card_models=(("tazhub/textures/flower*", "flower"), ("tazhub/textures/bigtazleaf", "leaf"), ("tazhub/textures/tazplacard*", "sign"),
@@ -890,6 +893,9 @@ LEVELS["zoohub"].update(water_clarity=0.92, tints={"water_bed": (1.3, 1.1, 0.85)
                         tiles=dict(ZOO_TILES, d_ice=dict(ZOO_TILES["d_ice"], detail=0.3, normal=0.9)))
 # The menu's right-hand lawn is flat two-tone paint the ground rule missed: lawn material and grass like the left one.
 LEVELS["frontend"]["rules"] += [("frontend/textures/grass_new*", "ground"), ("frontend/textures/tazfern05*", "ground")]
+LEVELS["aqua"].update(buildings=dict(lagoon_castle={}), rebuilt=("aqua/textures/aquasandcas",),
+                       rebuilt_regions={"aqua/textures/aquasandcas2": ((13800, -2400, -9500), (17400, 1450, -5000))})
+
 # Reimagined 3D in place of flat cards: the safari's spiky star plants and zigzag roof fringes, city boss's red truss and mesh tube panels,
 # and the Disco Volcano's walkway edge with lit channels where the paint had see-through slots.
 LEVELS["safari"]["card_models"] = tuple(x for x in LEVELS["safari"]["card_models"] if "plantspike" not in x[0])

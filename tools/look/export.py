@@ -107,7 +107,7 @@ if "dome" in LEVEL:
 MATS["leaves_tint"] = ("leaves_tint", False, CARD, TWO_SIDED | WIND, 0.0, (1, 1, 1), 0.75, 0, 0.5)  # grey leaves: a bush's colour is its vertex colour
 if "materials" in LEVEL and LEVEL.get("card_models"):  # real 3D stand-ins for painted cards: flowers and boards are flat colour
     LEVEL["materials"] = tuple(LEVEL["materials"]) + ("prop",) + (("leaves", "leaf_core", "leaves_tint") if any(k == "bush" for _, k in LEVEL["card_models"]) else ())
-if "materials" in LEVEL and (LEVEL.get("cacti") or LEVEL.get("clusters")):
+if "materials" in LEVEL and (LEVEL.get("cacti") or LEVEL.get("clusters") or LEVEL.get("turf_edges") or LEVEL.get("buildings")):
     LEVEL["materials"] = tuple(LEVEL["materials"]) + ("prop",)
 if "board_tint" in LEVEL:  # rebuilt painted boards: lit like props, brightened to the paint the game drew
     MATS["board"] = (*MATS["prop"][:5], LEVEL["board_tint"], *MATS["prop"][6:])
@@ -840,8 +840,14 @@ for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
 
 def game_rgba(label):
     """The HD image of a game texture, top row first."""
-    m = next(m for m in bpy.data.materials if m.name.startswith(("lit:", "lit+:")) and dress.base_name(m.name.split(":", 1)[1]) == label)
-    img = next(n.image for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image)
+    m = next((m for m in bpy.data.materials if m.name.startswith(("lit:", "lit+:")) and dress.base_name(m.name.split(":", 1)[1]) == label), None)
+    if m is None:  # a replacement can use a companion paint not visible in this capture
+        f = next(l.split("\t")[1].strip() for l in open(os.path.join(ext, "textures", "fingerprints.tsv")) if int(l.split("\t")[0], 16) == tex_hash[label])
+        path = next(os.path.join(ext, folder, f) for folder in ("upscaled", "textures") if os.path.exists(os.path.join(ext, folder, f)))
+        img = bpy.data.images.load(path, check_existing=True)
+        img.colorspace_settings.name = "Non-Color"
+    else:
+        img = next(n.image for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image)
     w, h = img.size
     px = np.empty(w * h * 4, np.float32)
     img.pixels.foreach_get(px)
@@ -883,6 +889,9 @@ def solid_mat(label, tint=(1, 1, 1), rough=0.6, flags=TWO_SIDED):
         rgba = game_rgba(label)
         rgba[..., :3] = dds.bleed(rgba[..., :3], rgba[..., 3])
         rgba[..., 3] = 1
+        if any(fnmatch.fnmatch(label, pat) for pat in LEVEL.get("turf_edges", ())):
+            # The level supplies the matching rock paint without a grass band, retaining its stripes and detail.
+            rgba = game_rgba(LEVEL["turf_underpaint"][label])
         put_tex(name, dds.mips(rgba), b"DXT1")
         MATS[name] = (name, False, OPAQUE, flags, 0.0, tint, rough, 0, 0)
         MAT_ID[name] = len(MAT_ID)
@@ -1641,6 +1650,27 @@ def profiled_geo(kind, alpha, paint, pos, uv, col, size):
 
 STRIPS = ("banister", "iron", "wood", "boards", "pickets", "guardrail")  # painted along a run of cards that turns corners: any number of facings
 solids, static_hide, static_parts, static_done = {}, set(), [], set()
+for label, (lo, hi) in LEVEL.get("rebuilt_regions", {}).items():
+    # Some building trim shares its paint with distant scenery and moving props. Replace only captured
+    # static draws in this region, and keep any triangles from the same draw that lie outside it.
+    for d in solid.capture(captures, {tex_hash[label]}):
+        if not solid._identity(d[1]):
+            continue
+        key = (solid.key_of(d[4]), d[0])
+        if key in solids:
+            continue
+        dp, du, dc = solid.triangles(d[2], d[3], d[4])
+        centre = dp.mean(1)
+        inside = ((centre >= lo) & (centre <= hi)).all(1)
+        if not inside.any():
+            continue
+        p, u, c = dp[~inside], du[~inside], dc[~inside]
+        if not len(p):
+            p, u, c = np.zeros((1, 3, 3)), np.zeros((1, 3, 2)), np.ones((1, 3, 3))  # a zero-area draw hides this piece
+        n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        solids[key] = add_proto("region%d" % len(protos), p.reshape(-1, 3).astype(np.float32), np.repeat(n, 3, 0).astype(np.float32),
+                                dds.to_linear(c.reshape(-1, 3)).astype(np.float32), u.reshape(-1, 2).astype(np.float32), np.full(p.size // 3, solid_mat(label)))
 cfg = dict(LEVEL.get("solids") or dict(cards={}, soft=()))
 cfg["cards"] = dict(cfg["cards"])
 for l in tex_hash:  # painted cards (bushes, flowers, leaves, signs), by rule: real 3D stand-ins where each card stands
@@ -2126,6 +2156,53 @@ def _sample_faces(pat):
 
 
 hang_pts = {top_pat: _sample_faces(top_pat) for top_pat, _ in LEVEL.get("hang_skirts", {}).values()}
+
+if LEVEL.get("turf_edges"):
+    # Opaque cliff paint needs an overlay, rather than hiding the whole cliff like a cutout card.
+    # Dressing replaces lawn materials; the capture object's original name still identifies its surface.
+    lawn = []
+    bc_ = np.array([(i / 4, j / 4, 1 - (i + j) / 4) for i in range(5) for j in range(5 - i)])
+    for coll in dress.GAME_COLLS:
+        for o in (bpy.data.collections[coll].objects if coll in bpy.data.collections else []):
+            if o.type != "MESH" or dress.role_of(o.name) != "lawn":
+                continue
+            for f in o.data.polygons:
+                p = np.array([S @ o.matrix_world @ o.data.vertices[v].co for v in f.vertices]) * K
+                for k in range(1, len(p) - 1):
+                    lawn.extend(bc_ @ p[[0, k, k + 1]])
+    lawn = np.array(lawn).reshape(-1, 3)
+    labels_ = sorted(l for l in tex_hash if any(fnmatch.fnmatch(l, pat) for pat in LEVEL["turf_edges"]))
+    faces_ = {l: game_faces(lambda b: b == l) for l in labels_}
+    outward = collections.defaultdict(lambda: np.zeros(3))
+    for faces in faces_.values():
+        for p, uv in faces:
+            n = -np.cross(p[1] - p[0], p[2] - p[0])  # the game's front faces wind clockwise
+            n[1] = 0
+            n /= max(np.linalg.norm(n), 1e-9)
+            top = p[np.array(uv)[:, 1] > 0.98]
+            centre = top.mean(0) if len(top) else p.mean(0)
+            near = lawn[np.abs(lawn[:, 1] - centre[1]) < 180]
+            if len(near):
+                near = near[np.argsort(((near - centre) ** 2).sum(1))[:12]]
+                if n @ (centre - near.mean(0)) < 0:
+                    n *= -1
+            for v in p:
+                outward[tuple(np.round(v, 1))] += n
+    for label, faces in faces_.items():
+        pp, uu, nn = [], [], []
+        for p, uv in faces:
+            for k in range(1, len(p) - 1):
+                ix = [0, k, k + 1]
+                pp.append(p[ix])
+                uu.append(np.array(uv)[ix] * [1, -1] + [0, 1])
+                ns = np.array([outward[tuple(np.round(v, 1))] for v in p[ix]])
+                nn.append(ns / np.maximum(np.linalg.norm(ns, axis=1, keepdims=True), 1e-9))
+        pp, uu, nn = np.array(pp), np.array(uu), np.array(nn)
+        place_static("bank_" + label.rsplit("/", 1)[1], pp.reshape(-1, 3), nn.reshape(-1, 3), uu.reshape(-1, 2), np.ones((pp.size // 3, 3)), solid_mat(label, rough=0.9))
+        geo = props3d.painted_turf(pp, uu, nn, 110.0, np.array([0.30, 0.64, 0.12]), np.array([0.27, 0.21, 0.085]), np.random.default_rng(47))
+        if geo is not None:
+            p, n, c = geo
+            place_static("turf_" + label.rsplit("/", 1)[1], p, n, np.zeros((len(p), 2)), c, MAT_ID["prop"])
 
 for pats, kind in LEVEL.get("clusters", ()):  # cards that together draw one tree, or a fringe of icicles: a model each
     known_ = {dress.base_name(m.name.split(":", 1)[1]) for m in bpy.data.materials if m.name.startswith(("lit:", "lit+:"))}

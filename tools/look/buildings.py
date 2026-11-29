@@ -1003,7 +1003,86 @@ def ice_gate(cfg):
     return M.done()
 
 
-BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle, "temple": temple, "ice_gate": ice_gate}
+def lagoon_castle(cfg):
+    """Looney Lagoon's castle, including its separate round side tower. Its rotated footprint, bridge
+    opening, terrace and keep heights come from the lagoon capture, rather than the zoo gatehouse."""
+    M = Mesh(31)
+    rose, pink, wet, stone, cap, dark = [srgb(c) for c in ("#de3f72", "#eb568a", "#b5315c", "#d6d2f2", "#b3ace0", "#18132f")]
+    a = math.radians(23)
+    with M.at((15585, 0, -7152), (-math.sin(a), 0, math.cos(a)), (0, 1, 0), (math.cos(a), 0, math.sin(a))):
+        cx, cz = 410.0, 126.0
+        floor, terrace = -1481.0, -267.0
+        gate_x, gate_r, spring = 420.0, 405.0, -800.0
+        # The battered foundation and the bridge's two cheeks contain the original collision shape.
+        M.frustum("d_stone", [(-2240, cx, cz + 64, 1170, 1180), (floor, cx, cz, 1000, 1000)], wet, bevel=30, caps=(False, False))
+        faces = (((0, 0, -1), (-1, 0, 0)), ((1, 0, 0), (0, 0, -1)), ((0, 0, 1), (1, 0, 0)), ((-1, 0, 0), (0, 0, 1)))
+
+        def W(face, x, y, proud=0):
+            out, along = map(np.array, faces[face])
+            half = 925 + ((-1079 - y) * 75 / 402 if y < -1079 else (y + 1079) * 70 / 812)
+            return np.array([cx, y, cz]) + out * (half + proud) + along * x
+
+        def roof(c, radius, y):
+            ring = [(c[0] + radius * math.cos(t), y, c[1] + radius * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 41)]
+            p = [v for a, b in zip(ring, ring[1:]) for v in ((c[0], y, c[1]), a, b)]
+            M.tris("d_stone", p, np.tile((0, 1, 0), (len(p), 1)), stone * 0.88)
+
+        # Three walls and a real opening in the front; the game's chains, banner and bridge stay.
+        for face in (1, 2, 3):
+            M.quad("d_stone", [W(face, -1000, floor), W(face, 1000, floor), W(face, 1000, terrace), W(face, -1000, terrace)], rose, faces[face][0])
+            for y, size in ((-1080, 66), (-415, 30)):
+                M.beam("d_stone", W(face, -1030, y, 20), W(face, 1030, y, 20), (size, size), stone, bevel=12)
+        front = cz - 990
+        arch = np.array([(gate_x + x, floor + y, front) for x, y in arch_points(gate_r, spring - floor, gate_r, 17)])
+        for x0, x1 in ((cx - 1020, gate_x - gate_r), (gate_x + gate_r, cx + 1020)):
+            M.box("d_stone", (x0, floor - 15, front - 16), (x1, terrace, front + 240), rose, bevel=12)
+            M.box("d_stone", (x0 - 16, -1115, front - 34), (x1 + 16, -1045, front + 250), stone, bevel=15)
+        for p, q in zip(arch[1:-2], arch[2:-1]):
+            M.quad("d_stone", [p, q, (q[0], terrace, front), (p[0], terrace, front)], rose, (0, 0, -1))
+        # Deep tunnel and pale stone voussoirs, leaving the bridge floor at its original height.
+        back = arch.copy(); back[:, 2] += 1250
+        M.loft("d_stone", np.stack([arch, back]), rose * 0.55, closed=False, inside=True, caps=(False, False))
+        with M.at((gate_x, floor, front - 26), (-1, 0, 0), (0, 1, 0), (0, 0, -1)):
+            M.arch("d_stone", gate_r, spring - floor + gate_r, stone, band=94, deep=160, proud=35, sill=False, n=17)
+        M.quad("d_stone", [(cx - 1000, terrace, cz - 1000), (cx + 1000, terrace, cz - 1000), (cx + 1000, terrace, cz + 1000), (cx - 1000, terrace, cz + 1000)], stone * 0.9, (0, 1, 0))
+        for face, (out, along) in enumerate(faces):
+            out, along = np.array(out), np.array(along)
+            for t in np.linspace(-840, 840, 9):
+                p = np.array([cx, terrace - 45, cz]) + out * 1030 + along * t
+                M.box("d_stone", p - [42, 110, 42], p + [42, 40, 42], stone, bevel=12)
+            M.beam("d_stone", np.array([cx, -180, cz]) + out * 1030 - along * 1060, np.array([cx, -180, cz]) + out * 1030 + along * 1060, (170, 180), stone, bevel=18)
+            for t in (-730, -365, 0, 365, 730):
+                p = np.array([cx, 30, cz]) + out * 1030 + along * t
+                M.box("d_stone", p - [108, 120, 108], p + [108, 120, 108], stone, bevel=14)
+                M.box("d_stone", p + [-120, 120, -120], p + [120, 150, 120], cap, bevel=10)
+        # Four turrets give the curtain wall depth without narrowing the gate.
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                c = (cx + sx * 985, cz + sz * 985)
+                M.round("d_stone", c, [(190, -1750), (163, -1079), (163, -30), (215, 70), (215, 150)], pink, sides=24, caps=(False, False))
+                for y in (-920, -490):
+                    M.round("d_stone", c, [(165, y - 25), (184, y - 12), (184, y + 20), (165, y + 32)], stone, sides=24, caps=(False, False))
+                M.round("d_stone", c, [(215, 140), (235, 150), (235, 190), (145, 190)], stone, sides=24, caps=(False, False))
+                M.crown("d_stone", c, 145, 235, 185, 325, 7, stone, flare=10, cap=24)
+        # The tall central keep retains the lagoon's original 1,249-unit crown height.
+        c = (420, 150)
+        M.round("d_stone", c, [(590, terrace), (405, 599)], rose, sides=40, caps=(False, False))
+        M.round("d_stone", c, [(625, terrace), (625, terrace + 45), (580, terrace + 88)], stone, sides=40, caps=(False, False))
+        M.round("d_stone", c, [(410, 590), (500, 710), (620, 825), (620, 1041), (510, 1041)], stone, sides=40, caps=(False, False))
+        M.crown("d_stone", c, 510, 625, 1036, 1225, 10, stone, flare=12, cap=24)
+        roof(c, 510, 1041)
+        with M.at((420, 30, -350), (-1, 0, 0), (0, 1, 0), (0, 0, -1)):
+            M.arch("d_stone", 65, 360, stone, fill=dark, band=38, deep=40)
+        # The separate octagonal side tower sits on the adjacent sand bank.
+        c = (-1787, 150)
+        M.round("d_stone", c, [(555, -800), (550, -512), (402, 459)], pink, sides=32, caps=(False, False))
+        M.round("d_stone", c, [(405, 450), (470, 540), (570, 715.9), (570, 957), (450, 957)], stone, sides=32, caps=(False, False))
+        M.crown("d_stone", c, 450, 570, 952, 1183, 8, stone, flare=12, cap=24)
+        roof(c, 450, 957)
+    return M.done()
+
+
+BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle, "temple": temple, "ice_gate": ice_gate, "lagoon_castle": lagoon_castle}
 
 
 def build(cfg):

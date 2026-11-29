@@ -550,6 +550,85 @@ def turf(xs, cover, bulge, grass, soil, rng, blade_gap):
     return tuple(np.concatenate(x) for x in zip(*parts))
 
 
+def painted_turf(triangles, uvs, normals, depth, grass, soil, rng):
+    """Sod over an opaque wall's painted grass band. UV v runs down from its top. Clip a rounded
+    lip to each source triangle; welded corner normals keep adjacent patches joined on bent walls.
+    The wall and its walkable top stay in place. Depth is the sod thickness in game units, colours are sRGB."""
+    grass, soil = np.asarray(grass), np.asarray(soil)
+    parts = []
+
+    def clip(poly, axis, at, sign):
+        out = []
+        for a, b in zip(poly, np.roll(poly, -1, axis=0)):
+            da, db = sign * (a[axis] - at), sign * (b[axis] - at)
+            if da >= -1e-9:
+                out.append(a)
+            if (da < 0) != (db < 0):
+                out.append(a + (b - a) * da / (da - db))
+        return np.array(out)
+
+    for p, uv, ns in zip(triangles, uvs, normals):
+        A = np.c_[uv, np.ones(3)]
+        if abs(np.linalg.det(A)) < 1e-8:
+            continue
+        inv = np.linalg.inv(A)
+        frame = inv @ p
+        limit = min(0.85, depth / max(np.linalg.norm(frame[1]), 1))
+        # Fixed UV cells make the silhouette agree across the source triangle diagonals.
+        step = 35 / max(np.linalg.norm(frame[0]), 1)
+        lo, hi = uv[:, 0].min(), uv[:, 0].max()
+        for x in np.arange(np.floor(lo / step) * step, hi, step):
+            strip = clip(clip(uv, 0, x, 1), 0, x + step, -1)
+            if len(strip) < 3:
+                continue
+            for j in range(8):
+                poly = clip(strip, 1, limit * j / 8, 1)
+                if len(poly) < 3:
+                    continue
+                poly = clip(poly, 1, limit * (j + 1) / 8, -1)
+                if len(poly) < 3:
+                    continue
+                bc = np.c_[poly, np.ones(len(poly))] @ inv
+                q, n = bc @ p, bc @ ns
+                n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+                s = np.clip(poly[:, 1] / limit, 0, 1)
+                bulge = depth * 0.4
+                q += n * (4 + bulge * np.sin(np.pi * s) ** 0.7)[:, None]
+                blend = np.clip((s - 0.65) / 0.35, 0, 1)[:, None]
+                grain = (0.95 + 0.05 * np.sin(q[:, 0] / 17 + np.sin(q[:, 2] / 23)))[:, None]
+                c = ((grass * (1 - 0.32 * s[:, None])) * (1 - blend) + soil * blend) * grain
+                for k in range(1, len(q) - 1):
+                    ix = [0, k, k + 1]
+                    # Surface normals include the rounded lip's slope, rather than lighting it as a flat wall.
+                    fn = np.cross(q[k] - q[0], q[k + 1] - q[0])
+                    ln = np.linalg.norm(fn)
+                    if ln < 1e-6:
+                        continue
+                    fn *= (1 if fn @ n[ix].mean(0) >= 0 else -1) / ln
+                    parts.append((q[ix], np.tile(fn, (3, 1)), c[ix]))
+        # Blades only along actual top edges, never the triangles' internal diagonals.
+        for i in range(3):
+            k = (i + 1) % 3
+            if max(abs(uv[i, 1]), abs(uv[k, 1])) > 0.015:
+                continue
+            length = np.linalg.norm(p[k] - p[i])
+            for t in (np.arange(18, length, 22) + rng.uniform(-7, 7, len(np.arange(18, length, 22)))) / max(length, 1):
+                root = p[i] * (1 - t) + p[k] * t
+                out = ns[i] * (1 - t) + ns[k] * t
+                out /= max(np.linalg.norm(out), 1e-9)
+                root += out * 12
+                h = rng.uniform(28, 80)
+                side = np.cross(out, [0, 1, 0])
+                lean = rng.uniform(-0.7, 0.7)
+                spine = np.array([root + (out * 0.65 + side * lean) * h * a + [0, h * (1.6 * a - 2 * a * a), 0] for a in np.linspace(0, 1, 5)])
+                width = rng.uniform(3, 6) * (1 - np.linspace(0, 1, 5))
+                grid = np.stack([spine - width[:, None] * side, spine + width[:, None] * side], 1)
+                bp, bn, bc = _sheet(grid, grass * rng.uniform(0.85, 1.15))
+                bn[np.linalg.norm(bn, axis=1) < 1e-6] = out
+                parts.append((bp, bn, bc))
+    return _faces(*zip(*parts)) if parts else None
+
+
 def grille(rect, cell, frame, pitch, bar, x0, frame_col, wire_col, edge_col):
     """A welded mesh panel in a card's metric frame (x along u, y along v, z out): a bevelled frame with bolt heads on both
     faces and a diagonal lattice of straps (wide bars) or wires inside, one direction over the other. cell: the world size
