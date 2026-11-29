@@ -462,15 +462,16 @@ def watchtower(cfg):
         px, pz = cx + sx * (b2[0] + 6 - wall / 2), cz + sz * (b2[1] + 6 - wall / 2)
         M.box("d_stone", (px - lx, y3 - 6, pz - lz), (px + lx, y3 + 50, pz + lz), stone, bevel=16)
 
-    # timber frame
+    # timber frame: corner posts seated cleanly on top of the stone coping, stopping inside the ring beam
     eave, apex = -1630.0, -951.0
-    post = [(cx + sx * (b2[0] - 34), cz + sz * (b2[1] - 34)) for sx in (-1, 1) for sz in (-1, 1)]
+    hx, hz = b2[0] + 6 - wall / 2, b2[1] + 6 - wall / 2  # centred on the 124-wide stone coping
+    post = [(cx + sx * hx, cz + sz * hz) for sx in (-1, 1) for sz in (-1, 1)]
     for px, pz in post:
-        M.beam("wood", (px, y2 + 60, pz), (px, eave + 20, pz), (84, 84), timber, bevel=10, up=(0, 0, 1))
+        M.box("d_stone", (px - 52, y3 + 46, pz - 52), (px + 52, y3 + 76, pz + 52), stone * 0.96, bevel=8)  # post plinth on coping
+        M.beam("wood", (px, y3 + 72, pz), (px, eave - 10, pz), (84, 84), timber, bevel=10, up=(0, 0, 1))
         for dx, dz in ((-np.sign(px - cx), 0), (0, -np.sign(pz - cz))):  # knee braces
-            M.beam("wood", (px, eave - 300, pz), (px + dx * 290, eave - 20, pz + dz * 290), (52, 52), timber * 0.92, bevel=8,
+            M.beam("wood", (px, eave - 280, pz), (px + dx * 280, eave - 16, pz + dz * 280), (52, 52), timber * 0.92, bevel=8,
                    up=(dz, 0, dx) if dx else (1, 0, 0))
-    hx, hz = b2[0] - 34, b2[1] - 34
     for a, b in (((-1, -1), (1, -1)), ((-1, 1), (1, 1)), ((-1, -1), (-1, 1)), ((1, -1), (1, 1))):  # ring beam
         ext = 150
         p, q = np.array([cx + a[0] * hx, eave - 10, cz + a[1] * hz]), np.array([cx + b[0] * hx, eave - 10, cz + b[1] * hz])
@@ -621,7 +622,7 @@ def castle(cfg):
     tunnel between the gate cheeks, a corbelled battlement and a round keep with its own crown. The game's flag, pole,
     banner, chains and chain holes stay."""
     M = Mesh(23)
-    rose, pale, wet, lilac, cap, navy = srgb("#cf5577"), srgb("#e48aa2"), srgb("#a04460"), srgb("#cfcbe6"), srgb("#aaa4cf"), srgb("#10143a")
+    rose, pale, wet, lilac, cap, navy = srgb("#de3f72"), srgb("#eb568a"), srgb("#b5315c"), srgb("#d6d2f2"), srgb("#b3ace0"), srgb("#10143a")
     Y0, Y1, Y2, Y3 = -3895.0, -3075.0, -2880.0, -2665.0   # ledge, roof terrace, crenel sill, merlon tops
     FLOOR = -4295.0
     FACES = (((0, 0, 1), (1, 0, 0)), ((1, 0, 0), (0, 0, -1)), ((0, 0, -1), (-1, 0, 0)), ((-1, 0, 0), (0, 0, 1)))  # outward, along
