@@ -1,4 +1,4 @@
-"""Remaster art for the bits Taz's spin throws: a soft dust cloud (replaces resTex/cloudgrey), a faceted rock chunk
+"""Remaster art for Taz's spin and the bits it throws: the tornado's ribbon (replaces resTex/spin), a soft dust cloud (replaces resTex/cloudgrey), a faceted rock chunk
 (replaces resTex/crumb), and the flowers and leaves torn from plants in each original's colours (cartoon flowers with
 four or five round petals; leaves rendered from the Remaster's 3D leaf model). Original procedural work. usage: python3 tools/look/sprites.py <out dir> [preview.png]"""
 import os, sys
@@ -142,6 +142,23 @@ def crumb(n=128, seed=11):
     return np.dstack([rgb, a]).astype(np.float32)
 
 
+def streak(n=256, seed=7):
+    """The tornado's ribbon (replaces resTex/spin; the game tints it brown, white or black and fades its ends): a soft
+    brush stroke of fine wind lines along its length, fuller than the original's thin ramp, tapering to a point at both ends."""
+    rng = np.random.default_rng(seed)
+    v, u = np.mgrid[0:n, 0:n] / n
+    t = np.abs(v * 2 - 1)
+    lines = np.zeros((n, n))
+    for k, amp in ((9, 0.5), (23, 0.3), (61, 0.2)):  # wind lines: bands across the width that drift and swell along the length
+        g = np.asarray(Image.fromarray(rng.random((k, 1)).astype(np.float32)).resize((1, n), Image.BICUBIC))
+        ph = np.asarray(Image.fromarray(rng.uniform(0, 2 * np.pi, (k, 1)).astype(np.float32)).resize((1, n), Image.BICUBIC))
+        lines += amp * np.clip(g + 0.25 * np.sin(2 * np.pi * u + ph), 0, 1)
+    wide = np.sin(np.pi * u) ** 0.4  # one card is one whole ribbon: it swells in the middle and runs out to a point
+    alpha = smooth(1.0, 0.25, t / np.maximum(wide, 1e-3)) * (0.7 + 0.3 * smooth(0.25, 0.75, lines))
+    g = (0.76 + 0.18 * smooth(0.3, 0.8, lines)) * (1.04 - 0.12 * v)  # matte: lighter along the top
+    return np.dstack([g, g, g, alpha]).astype(np.float32)
+
+
 def paint(name):
     """The original card's main colour (linear): the brighter half of its opaque, not yellow texels (not the outline),
     brightened like export.py's flowers."""
@@ -217,10 +234,10 @@ def leaf_sprite(name):
 
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
-    imgs = {"cloudgrey": half(puff()), "crumb": crumb()}
+    imgs = {"cloudgrey": half(puff()), "crumb": crumb(), "spin": streak()}
     imgs.update({k: half(flower(paint(k), p)) for k, p in FLOWERS.items()}); imgs.update({k: leaf_sprite(k) for k in LEAVES})
     for name, im in imgs.items():
-        dds.write_dxt(os.path.join(out, name + ".dds"), dds.mips(im) if name == "cloudgrey" else dds.mips(im, cut=0.5), b"DXT5")
+        dds.write_dxt(os.path.join(out, name + ".dds"), dds.mips(im) if name in ("cloudgrey", "spin") else dds.mips(im, cut=0.5), b"DXT5")
     if len(sys.argv) > 2:
         from PIL import Image
         row = []

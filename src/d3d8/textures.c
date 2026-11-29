@@ -866,6 +866,7 @@ static HRESULT WINAPI hook_DrawIndexedPrimitive(IDirect3DDevice8 *dev, D3DPRIMIT
 static HRESULT WINAPI hook_DrawPrimitiveUP(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE t, UINT count, CONST void *data, UINT stride)
 {
     const int api = 2, start = 0;
+    data = look_ribbon(t, &count, data, stride);
     DRAW(WORLD(dev, 2, t, count, 0, 0, 0, data, stride, NULL, 0), real_DrawPrimitiveUP(dev, t, count, data, stride));
 }
 

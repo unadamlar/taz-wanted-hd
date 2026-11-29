@@ -524,7 +524,7 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     if (!zwrite && !fog && !blend && hd_hidden(raw)) return 1; // its sky, also a cutscene pack's copy of it
     if (hd_prepass_needed()) prepass(dev);
     if (blend && !hd_additions_done()) hd_additions(d), merge_state_changed();
-    if (api != 0 || shader != 0x152) return quick_restore(dev), 0;
+    if (api != 0 || shader != 0x152) return quick_restore(dev), hd_sprite_swap(d, raw), 0;
     if (loaded_scene == PLANET_LOOK) quick_restore(dev);
     if (loaded_scene == PLANET_LOOK && hd_space_begin(d, raw)) { // a redrawn backdrop panel, still at the game's slow turn
         draw_real(dev, type, start, count);
@@ -565,6 +565,32 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     quick_bound = 1;
     stat_world++;
     return 1;
+}
+
+// The tornado's ribbons are half turns made of five straight pieces (strips of 36-byte vertices: position, normal, colour,
+// uv). In the Remaster each piece becomes four along a curve through the same points, so the turn is round.
+const void *look_ribbon(D3DPRIMITIVETYPE type, UINT *count, const void *data, UINT stride)
+{
+    enum { PAIRS = 6, CUT = 4 };
+    static float out[((PAIRS - 1) * CUT + 1) * 2][9];
+    if (type != D3DPT_TRIANGLESTRIP || *count != (PAIRS - 1) * 2 || stride != 36 || !remaster() || textures_bound_hash(0) != 0xb8b6b87b59c21d61ULL) return data;
+    const float (*v)[9] = data;
+    int n = 0;
+    for (int i = 0; i < PAIRS - 1; i++)
+        for (int k = 0; k < (i == PAIRS - 2 ? CUT + 1 : CUT); k++)
+            for (int side = 0; side < 2; side++, n++) {
+                const float *b = v[2 * i + side], *c = b + 18, *a = i ? b - 18 : NULL, *e = i < PAIRS - 2 ? c + 18 : NULL;
+                float t = (float)k / CUT, *o = out[n];
+                for (int j = 0; j < 9; j++) o[j] = b[j] + (c[j] - b[j]) * t;
+                for (int j = 0; j < 3; j++) { // Catmull-Rom; past either end the curve carries straight on
+                    float m0 = a ? (c[j] - a[j]) / 2 : c[j] - b[j], m1 = e ? (e[j] - b[j]) / 2 : c[j] - b[j];
+                    o[j] = (2 * t * t * t - 3 * t * t + 1) * b[j] + (t * t * t - 2 * t * t + t) * m0 + (3 * t * t - 2 * t * t * t) * c[j] + (t * t * t - t * t) * m1;
+                }
+                const BYTE *cb = (const BYTE *)&b[6], *cc = (const BYTE *)&c[6];
+                for (int j = 0; j < 4; j++) ((BYTE *)&o[6])[j] = (BYTE)(cb[j] + (cc[j] - cb[j]) * t + 0.5f);
+            }
+    *count = n - 2;
+    return out;
 }
 
 // Before each game draw. Returns 1 to skip it.

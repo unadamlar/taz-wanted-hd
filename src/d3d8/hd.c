@@ -221,7 +221,7 @@ static const struct { unsigned long long hash; const char *name; } sprites[] = {
     {0xd31a7436bc5e7d95ULL, "@flowerpink"}, {0x2fd951869b71c907ULL, "@fblu"},      {0x410c1f063b22215fULL, "@fred"},
     {0x7a0c13688716d3abULL, "@fpurp"},      {0xccabde797b598cedULL, "@fgre"},      {0x952dc27f145923c5ULL, "@leafgreen"},
     {0x13d42812092bdff7ULL, "@leafblue"},   {0x330ff91d3430e5d5ULL, "@leafpurple"}, {0xffbc85f34b1c516dULL, "@leafred"},
-    {0xe1f61ee0d7694489ULL, "@leaftree"},
+    {0xe1f61ee0d7694489ULL, "@leaftree"},   {0xb8b6b87b59c21d61ULL, "@spin"}, // the tornado's ribbons, 3D strips
 };
 static IDirect3DBaseTexture9 *sprite_old;
 void hd_sprite_restore(hd_dev d)
