@@ -693,11 +693,13 @@ def solid_proto(name, parts, mat, colour=None):
     return add_proto(name, p, n, c.reshape(-1, 3), np.zeros((len(p), 2), np.float32), np.full(len(p), MAT_ID[mat]))
 
 
-def game_faces(wanted, with_labels=False, original_names=False):
+def game_faces(wanted, with_labels=False, original_names=False, static_only=False):
     """Unique faces in game space, with UVs, whose role or texture passes `wanted`; optionally append the texture label.
     original_names also finds dressed surfaces whose material changed, such as the lawn behind a curtain."""
     faces = {}
     for coll in dress.GAME_COLLS:
+        if static_only and coll.endswith(" placed"):
+            continue
         for o in (bpy.data.collections[coll].objects if coll in bpy.data.collections else []):
             if o.type != "MESH":
                 continue
@@ -873,16 +875,24 @@ def pixel_art(label):
     return px.reshape(h, w, 4)[::-1].copy()
 
 
-def card_mat(label):
-    """A game texture drawn as the game draws it, cut-out kept: for a hidden texture's draws that stay."""
-    name = "card_" + label.rsplit("/", 1)[1][:26]
+def card_mat(label, roof=False):
+    """Use the game's paint and cut-out on a retained draw or a roof with added surface grain."""
+    paint = label.rsplit("/", 1)[1]
+    name = ("roof_" + paint[:24]) if roof else ("card_" + paint[:26])
     if name not in MAT_ID:
         rgba = game_rgba(label)
         card = bool((rgba[..., 3] < 0.5).any())
+        if roof:
+            # The regular roof draw adds a detail material over the paint. Carry equivalent grain onto the raised surface.
+            grain, nor = made.painted_metal(512)
+            h, w = rgba.shape[:2]
+            shade = grain[(np.arange(h) * 512 // h)[:, None], np.arange(w) * 512 // w, 0]
+            rgba[..., :3] = np.clip(rgba[..., :3] * (0.93 + 0.9 * (shade - shade.mean()))[..., None], 0, 1)
+            put_normal(name + "_n", nor)
         if card:
             rgba[..., :3] = dds.bleed(rgba[..., :3], rgba[..., 3])
         put_tex(name, dds.mips(rgba, cut=0.5 if card else None), b"DXT5" if card else b"DXT1")
-        MATS[name] = (name, False, CARD if card else OPAQUE, TWO_SIDED, 0.0, (1, 1, 1), 0.7, 0, 0.5 if card else 0)
+        MATS[name] = (name, roof, CARD if card else OPAQUE, TWO_SIDED, 0.0, (1, 1, 1), 0.82 if roof else 0.7, 0.55 if roof else 0, 0.5 if card else 0)
         MAT_ID[name] = len(MAT_ID)
     return MAT_ID[name]
 
@@ -1066,6 +1076,16 @@ if "buildings" in LEVEL:  # modelled buildings; the game's own are hidden throug
         b_n /= np.maximum(np.linalg.norm(b_n, axis=1, keepdims=True), 1e-9)
         b_uv = np.array(b_uv) * (1, -1) + (0, 1)
         place_static("kept_" + b_label.rsplit("/", 1)[1], b_p, b_n, b_uv, np.ones_like(b_p), solid_mat(b_label, rough=0.8))
+
+if "roof_courses" in LEVEL:
+    from buildings import roof_courses
+    roof_faces = collections.defaultdict(list)
+    for p, uv, label in game_faces(LEVEL["roof_courses"].__contains__, with_labels=True, static_only=True):
+        roof_faces[label].append((p, uv))
+    for label, faces in roof_faces.items():
+        geo = roof_courses(faces, *LEVEL["roof_courses"][label])
+        if geo is not None:
+            place_static("roof_" + label.rsplit("/", 1)[1], *geo, card_mat(label, roof=True))
 
 # Things the game may move: models in their own space, drawn at the game's transform in place of its draws (hd_solid_draw).
 def paint_families(px):
@@ -2067,7 +2087,8 @@ def rebuilt_geo(kind, T, labs, rng, c, lit):
                 P, N, C = props3d.turf(X, env * 1.08, 0.18 * H, paint(c / lit) * 1.15, c * [0.38, 0.28, 0.18], rng, 0.045 * H)  # the sod darkens to soil underneath
             elif kind == "hang":  # shaggy hanging moss draping over a plateau edge, bulging outward away from the plateau
                 top_pat, col_hex = next(v for p, v in LEVEL["hang_skirts"].items() if fnmatch.fnmatch(labs[0], p))
-                P, N, C = props3d.hang_moss(col_hex, (xs - u0) * size[0], depth, rng)
+                moss = props3d.rounded_moss if labs[0] in LEVEL.get("rounded_hang", ()) else props3d.hang_moss
+                P, N, C = moss(col_hex, (xs - u0) * size[0], depth, rng)
             else:
                 E = corners(np.c_[(xs - u0) * size[0], depth], 0.03 * depth.max())
                 tip = [float(E[i, 1] >= max(E[max(i - 1, 0), 1], E[min(i + 1, len(E) - 1), 1])) for i in range(len(E))]
@@ -2298,12 +2319,16 @@ for pats, kind in LEVEL.get("clusters", ()):  # cards that together draw one tre
     n_ = 0
     for _, _, _, members in groups:
         rng_ = np.random.default_rng(members[0][0][0] & 0xffff)
-        geo = cluster_geo(kind, [m[2] for m in members], [labs_[m[1][0]] for m in members], rng_)
+        labels = [labs_[m[1][0]] for m in members]
+        geo = cluster_geo(kind, [m[2] for m in members], labels, rng_)
         if geo is None:
             continue
         p, n, c = geo
+        mat = MAT_ID.get("d_moss", MAT_ID["prop"]) if kind == "hang" else MAT_ID["prop"]
+        if kind == "hang" and labels[0] in LEVEL.get("rounded_hang", ()):
+            mat = MAT_ID["moss_cushion"]
         g = (p.astype(np.float32), n.astype(np.float32), dds.to_linear(np.clip(c, 0, 1)).astype(np.float32), np.zeros((len(p), 2), np.float32),
-             np.full(len(p), MAT_ID.get("d_moss", MAT_ID["prop"]) if kind == "hang" else MAT_ID["prop"]))
+             np.full(len(p), mat))
         n_ += len(p) // 3
         if solid._identity(members[0][1][1]):
             static_parts.append(g)

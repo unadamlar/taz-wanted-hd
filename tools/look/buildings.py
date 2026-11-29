@@ -1167,6 +1167,59 @@ def station(cfg):
     return M.done()
 
 
+def roof_courses(faces, columns, rows, rise):
+    """Raise painted roof courses into lapped shingles, keeping the capture's UVs and roof outline."""
+    def clip(poly, axis, bound, direction):
+        kept = []
+        for a, b in zip(poly, np.roll(poly, -1, axis=0)):
+            da, db = (a[axis] - bound) * direction, (b[axis] - bound) * direction
+            if da >= 0:
+                kept.append(a)
+            if (da < 0 < db) or (db < 0 < da):
+                kept.append(a + (b - a) * (da / (da - db)))
+        return np.array(kept)
+
+    def intervals(lo, hi, steps):
+        for k in range(math.floor(lo), math.ceil(hi)):
+            for a, b in zip(steps, steps[1:]):
+                if k + a < hi and k + b > lo:
+                    yield k + a, k + b, k
+
+    m = Mesh()
+    scale = np.array([columns, rows])
+    for points, uv in faces:
+        uv = np.asarray(uv) * (1, -1) + (0, 1)
+        normal = -np.cross(points[1] - points[0], points[2] - points[0])
+        normal /= max(np.linalg.norm(normal), 1e-9)
+        if normal[1] < 0.22:  # capture includes eaves and undersides in the same paint
+            continue
+        face = np.c_[uv * scale, points]
+        u0, v0 = face[:, :2].min(0)
+        u1, v1 = face[:, :2].max(0)
+        if min(u1 - u0, v1 - v0) < 1e-5:
+            continue
+        for left, right, column in intervals(u0, u1, (0, 0.08, 0.92, 1)):
+            strip = clip(clip(face, 0, left, 1), 0, right, -1)
+            if len(strip) < 3:
+                continue
+            for top, bottom, row in intervals(v0, v1, (0, 0.10, 0.86, 1)):
+                tile = clip(clip(strip, 1, top, 1), 1, bottom, -1)
+                if len(tile) < 3:
+                    continue
+                u, v = tile[:, :2].T - np.array([[column], [row]])
+                shoulder = np.clip(np.minimum(u, 1 - u) / 0.08, 0, 1)
+                lap = np.interp(v, (0, 0.10, 0.86, 1), (0, 0.28, 1, 0))
+                p = tile[:, 2:] + (1.5 + rise * shoulder * lap)[:, None] * normal
+                for k in range(1, len(tile) - 1):
+                    ids = [0, k, k + 1]
+                    tri = p[ids]
+                    n = -np.cross(tri[1] - tri[0], tri[2] - tri[0])
+                    size = np.linalg.norm(n)
+                    if size > 1e-5:
+                        m.tris("paint", tri, np.tile(n / size, (3, 1)), (1, 1, 1), tile[ids, :2] / scale)
+    return m.done().get("paint")
+
+
 BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle, "temple": temple, "ice_gate": ice_gate, "lagoon_castle": lagoon_castle,
             "station": station}
 

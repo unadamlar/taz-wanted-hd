@@ -224,6 +224,19 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   final geometry and hidden-texture checks passed. Installed scenes 1, 7, 18, 26 and 29 into `play`, with file hashes
   matched to the tested data. Backup: `~/Games/taz-agents/play-backup-2026-11-29-moss`. Comparison:
   `extracted/look/reports/step9/moss/review.jpg` (before left, after right). No full playthrough or performance comparison.
+- Purple moss follow-up (2026-11-29): the story Safari and Safari race purple ledges use a continuous moss cushion
+  with shorter irregular lobes, overlap at card joins, and a finer surface grain. The purple lawn colour and collision
+  are retained. The hidden texture sets and material bindings match the previous exports. The scene totals are
+  4.20M and 3.82M triangles. Data: `extracted/look/purple-moss/runtime/`. Fixed and moving views, F11, F5/F9 and a
+  level round trip checked in-game. Comparison: `extracted/look/reports/step9/purple-moss/review.jpg`.
+- Haunted gatehouse and Ghost Town roofs (2026-11-29): modelled overlapping roof courses follow the captured static roof
+  faces and their UVs, retaining the painted edges, damage and nail marks. The new material restores fine grain over
+  the paint. The courses add 6,370 triangles in the West hub and 1,900 on Ghost Town's slate roof and green shelter.
+  Data: `extracted/look/continued-polish/runtime/`.
+  Roof comparisons and the City, West hub and Safari gameplay checks are in `extracted/look/reports/step9/continued-polish/` and
+  `extracted/look/reports/step9/purple-moss/`.
+- After Proton checks, the four updated scenes were installed into `play` and matched against the private test copies by
+  file hash. Backup: `~/Games/taz-agents/play-backup-2026-11-29-purple-moss-and-roofs`.
 
 ## Step 9 reliability (2026-11-29)
 
@@ -330,17 +343,18 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
 - With the camera pressed against the end of the moat, a few frames show a flat green patch and the moat wall. Cause unknown.
 - City hub leftovers fixed 2026-11-28 (`extracted/look/reports/step8/cityfix/`): shop door glare, lamp-lit grass, searchlight cones, dark close-up
   walls, painted lawn edges and pavement lines. Lawn edge: slabs run up to the real blades (the painted teeth as soil read as brown shards).
-  The hub's ground ambient rose (0.054/0.065/0.110 to 0.170/0.137/0.121). Left: the Gladiatoons canopy underside and the white arched doors
-  still bloom to white, the blimp beam shows faint facets, and the tutorial sign's ribbon breaks into dots above 140 fps. Not checked: a walk
-  in motion, the intro flyover, pause, quickload and resize with the new data, other lamp-lit levels (their grass takes the dimmer lamp light too).
+  The hub's ground ambient rose (0.054/0.065/0.110 to 0.170/0.137/0.121). The 2026-11-29 canopy and arched-door glare fix
+  (`589b5ef`) matches the installed data and was checked in close views, a plaza walk, pause, quickload and two resolution resets.
+  The blimp beam shows faint facets, and the tutorial sign's ribbon breaks into dots above 140 fps. No city intro flyover check.
 - Title screen and menu fixed 2026-11-28 (`extracted/look/reports/step8/menufix/`): the three trees are real leafy trees (canopies were ruled as
   lawn and grew grass), orange shore, saturated water, clock, pizza box, fridge and Taz no longer washed out. The menu sets `desaturate 0`,
   no bloom and `hold_shade 0.5`. The big tree's game blob still draws under its leaf shell. Tutorial book: ribbon as bright as HD's, halo quad
   not drawn. Not checked: sub-menus, the attract demo, other levels' books and other `powerupglow` uses, levels that hold paint (Planet X, bosses).
   `qa/tomenu.sh` overshoots the new menu; use `step8/menufix/mf.sh`.
 - City levels' coloured light is back (user pick 2026-11-28, `extracted/look/reports/step8/citycolour/`): blue store, red lamp and tint round the
-  museum display, yellow hut and warm pools on the site. Level data only. Bonus levels 21, 23 and 25 share the blocks but keep their old installed
-  data until re-exported. Not checked: pause, F5/F9, resize and level endings with the new data, the store's lower floors.
+  museum display, yellow hut and warm pools on the site. Level data only. Fresh exports on 2026-11-29 confirmed that bonus scenes
+  21, 23 and 25 already use the approved lighting: each installed `scene.bin` and `level.ini` matches its new export.
+  All three loaded and reached their start countdowns in-game. The store's lower floors and bonus endings are still unreviewed.
 - User picks 2026-11-28 (`extracted/look/reports/step8/sheets/`): deep blue loading screens stay; the menu's brown dirt path and lawn stay.
 - The first frame of a Remaster loading screen can be a patchwork of old and new art for about 0.2 s (1 of 4 loads;
   `extracted/look/reports/step8/raw/loading-first-frame-patchwork.jpg`). Not fixed.

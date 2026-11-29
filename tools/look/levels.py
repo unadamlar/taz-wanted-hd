@@ -906,12 +906,14 @@ LEVELS["aqua"].update(buildings=dict(lagoon_castle={}), rebuilt=("aqua/textures/
 LEVELS["safari"]["card_models"] = tuple(x for x in LEVELS["safari"]["card_models"] if "plantspike" not in x[0])
 LEVELS["safari"]["hang_skirts"] = {"safari/textures/safarifringe03": ("safari/textures/pestsaf04", "9c20e0"),
                                    "safari/textures/safarifringe04": ("safari/textures/pestsaf05", "448fda")}
+LEVELS["safari"]["rounded_hang"] = ("safari/textures/safarifringe03",)
 LEVELS["safari"]["clusters"] = ((("safari/textures/plantspike*",), "spike"), (("safari/textures/safarifringe0[34]",), "hang"))
 # The race's copy was made before the story level's hanging skirts were added; cover all four colours.
 LEVELS["rcsafari"]["hang_skirts"] = {"rcsafari/textures/safarifringe": ("rcsafari/textures/*", "009410"),
                                      "rcsafari/textures/safarifringe02": ("rcsafari/textures/*", "6bce08"),
                                      "rcsafari/textures/safarifringe03": ("rcsafari/textures/pestsaf04", "9c21de"),
                                      "rcsafari/textures/safarifringe04": ("rcsafari/textures/*", "428cd6")}
+LEVELS["rcsafari"]["rounded_hang"] = ("rcsafari/textures/safarifringe03",)
 LEVELS["rcsafari"]["clusters"] = ((("rcsafari/textures/safarifringe*",), "hang"),)
 LEVELS["rcsafari"]["paint_lawns"] = {p.replace("safari/", "rcsafari/", 1): c for p, c in LEVELS["safari"]["paint_lawns"].items()}
 LEVELS["detasmania"]["rules"] = [("detasmania/textures/poof0[67]", "lit")] + LEVELS["detasmania"]["rules"]
@@ -959,7 +961,18 @@ LEVELS["frontend"].update(out="menufix/pass1", desaturate=0.0,
                           tints=dict(LEVELS["frontend"]["tints"], leaves=(1.25, 1.6, 0.8), leaf_core=(1.25, 1.6, 0.8)))
 LEVELS["frontend"]["look"]["grade"]["bloom"] = 0.0
 LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_keep=ZOO_REBUILT_KEEP)
+
+# Roof paint stays on the raised courses, including the original worn edges and nail marks.
+LEVELS["westhub"]["roof_courses"] = {f"westhub/textures/{name}": (columns, 1, 23.0) for name, columns in (
+    ("spookhouse_newroof", 5), ("spookhouse_newroof__top", 5), ("spookhouse_roof_tile", 1))}
+LEVELS["ghost"]["roof_courses"] = {f"ghost/textures/{name}": (columns, rows, rise) for name, columns, rows, rise in (
+    ("bh_slates", 1, 1, 26.0), ("bh_slates4", 2, 1, 23.0), ("tumbleweedroof", 1, 4, 18.0))}
+
 for _level in ("tazhub", "frontend", "rcsafari", "detasmania"):
     _cfg = LEVELS[_level]
     _cfg["tiles"] = dict(_cfg["tiles"], d_moss=dict(made="turf", period=0.65, px=512, detail=0.5, triplanar=True, two_sided=True, rough=0.94, normal=0.55))
     _cfg["materials"] = _cfg["materials"] + ("d_moss",)
+for _level in ("safari", "rcsafari"):
+    _cfg = LEVELS[_level]
+    _cfg["tiles"] = dict(_cfg["tiles"], moss_cushion=dict(made="turf", period=0.32, px=512, detail=0.75, triplanar=True, two_sided=True, rough=0.96, normal=0.9))
+    _cfg["materials"] = _cfg["materials"] + ("moss_cushion",)

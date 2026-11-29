@@ -890,6 +890,38 @@ def _moss_curtain(x0, y0, z0, length, width, thick, top_col, tip_col, rng, rows=
     return P, N, C
 
 
+def rounded_moss(colour, xs, depth, rng):
+    """A single cushion of moss with a rounded lip and short, joined lobes below it."""
+    if xs[-1] - xs[0] <= 1e-3:
+        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3))
+
+    height = max(float(np.percentile(depth, 80)), 1.0)
+    overlap = min(30.0, (xs[-1] - xs[0]) * 0.05)
+    x = np.linspace(xs[0] - overlap, xs[-1] + overlap, max(8, int(np.ceil((xs[-1] - xs[0] + 2 * overlap) / 7)) + 1))[None, :]
+    t = np.linspace(0, 1, 17)[:, None]
+    phases = rng.uniform(0, 2 * np.pi, 3)
+    phase = x / (0.095 * U) + phases[0] + 1.1 * np.sin(x / (0.30 * U) + phases[1])
+    lobe = 0.5 + 0.5 * np.cos(phase)
+    swell = 0.5 + 0.5 * np.cos(x / (0.26 * U) + phases[2])
+    # Keep joins at a similar depth where adjacent source cards meet.
+    end_fade = np.clip(np.minimum(x - xs[0], xs[-1] - x) / (0.20 * U), 0, 1)
+    drop = height * (0.42 + end_fade * ((0.10 + 0.17 * swell) * lobe + 0.20 * (swell - 0.6) + 0.035 * np.sin(phase * 2.6)))
+    y = -0.08 * height + (drop + 0.08 * height) * t
+    # The surface rolls out from the lawn and back to the cliff, with shallow relief in each lobe.
+    roll = np.sin(np.pi * t ** 0.75)
+    grain = np.sin(x / (0.033 * U) + 1.2 * np.sin(t * 12) + phases[2]) * np.sin(t * 27 + 2.4 * swell)
+    patch = np.cos(phase * 1.7 + t * 4) * np.cos(t * 14 - 1.6 * lobe)
+    z = height * (0.018 + roll * (0.08 + end_fade * (0.028 * lobe + 0.025 * swell + 0.013 * grain + 0.015 * patch)))
+    grid = np.stack([np.broadcast_to(x, y.shape), y, z], 2)
+    tones = _tones(colour)
+    top = _mix(tones["base"], tones["light"], 0.13)
+    colours = _mix(top, tones["deep"], 0.62 * t) * (0.93 + 0.065 * swell + 0.048 * grain + 0.045 * patch)[..., None]
+    p, n, c = _sheet(grid, np.clip(colours, 0, 1))
+    n = -n + np.array([0.0, -0.23, 0.30])  # orient the card normal outward and soften the underside
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    return p, n, c
+
+
 def hang_moss(colour, xs, depth, rng):
     """Lush overhanging moss draping over a plateau's ledge in a card's metric frame (x along, y down from top lip, z
     out of card): a bumpy velvety moss carpet rolling seamlessly over the rim from the dyed lawn grass, layered with
