@@ -635,8 +635,9 @@ CONT_HAND = dict(DEPT_HAND, camera_B=dict(loc=(299.6, 297.0, 303.5), look_at=(29
                  camera_C=dict(loc=(299.6, 297.0, 303.5), look_at=(299.6, 299.4, 303.0), lens=16.0))
 
 # ---- zoo hub buildings (tools/look/buildings.py): modelled stand-ins, and the game textures each one replaces
-ZOO_BUILDINGS = dict(watchtower={}, kennel={}, castle={})
-ZOO_REBUILT = ("zoohub/textures/tower*", "zoohub/textures/hutwallcolours", "zoohub/textures/jhut*", "zoohub/textures/aquasandcas", "zoohub/extras/aquasandcas2")
+ZOO_BUILDINGS = dict(watchtower={}, kennel={}, castle={}, temple=dict(faces=("zoohub/textures/safaritemple*",)), ice_gate={})
+ZOO_REBUILT = ("zoohub/textures/tower*", "zoohub/textures/hutwallcolours", "zoohub/textures/jhut*", "zoohub/textures/aquasandcas", "zoohub/extras/aquasandcas2",
+               "zoohub/textures/safaritemple*", "zoohub/textures/safaribannervines1")
 ZOO_REBUILT_KEEP = {"zoohub/extras/aquasandcas2": (((-2600, -4500, 5100), (-800, -4250, 7640)),)}  # the drawbridge's edges share the castle's stone paint
 
 LEVELS = {
