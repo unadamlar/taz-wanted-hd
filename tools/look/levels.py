@@ -634,6 +634,11 @@ CONT_LOOK = dict(
 CONT_HAND = dict(DEPT_HAND, camera_B=dict(loc=(299.6, 297.0, 303.5), look_at=(299.6, 299.4, 303.0), lens=16.0),
                  camera_C=dict(loc=(299.6, 297.0, 303.5), look_at=(299.6, 299.4, 303.0), lens=16.0))
 
+# ---- zoo hub buildings (tools/look/buildings.py): modelled stand-ins, and the game textures each one replaces
+ZOO_BUILDINGS = dict(watchtower={}, kennel={}, castle={})
+ZOO_REBUILT = ("zoohub/textures/tower*", "zoohub/textures/hutwallcolours", "zoohub/textures/jhut*", "zoohub/textures/aquasandcas", "zoohub/extras/aquasandcas2")
+ZOO_REBUILT_KEEP = {"zoohub/extras/aquasandcas2": (((-2600, -4500, 5100), (-800, -4250, 7640)),)}  # the drawbridge's edges share the castle's stone paint
+
 LEVELS = {
     "zoohub": dict(scene=3, pak="zoohub", blend="zoohub.blend", out="pass5", captures=("world-hero.bin", "world-sweep.bin"), rules=ZOO_RULES, hand=ZOO_HAND, look=ZOO_LOOK,
                    hdri=ZOO_HDRI, hdri_rotation=0.0, hub=(-31.5, -31.5, 18.5, 19.5), dress_characters=True,
@@ -921,3 +926,4 @@ LEVELS["frontend"].update(out="menufix/pass1", desaturate=0.0,
                           char_keep=1.0, char_fill=(0.34, 0.26, 0.14), water_color="#1450e6", water_clarity=0.45, hold_shade=0.5,
                           tints=dict(LEVELS["frontend"]["tints"], leaves=(1.25, 1.6, 0.8), leaf_core=(1.25, 1.6, 0.8)))
 LEVELS["frontend"]["look"]["grade"]["bloom"] = 0.0
+LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_keep=ZOO_REBUILT_KEEP)
