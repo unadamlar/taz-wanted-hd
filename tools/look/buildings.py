@@ -1167,8 +1167,8 @@ def station(cfg):
     return M.done()
 
 
-def roof_courses(faces, columns, rows, rise):
-    """Raise painted roof courses into lapped shingles, keeping the capture's UVs and roof outline."""
+def painted_courses(faces, columns, rows, rise, wall=False):
+    """Raise painted courses into lapped shingles or siding, keeping the capture's UVs and outline."""
     def clip(poly, axis, bound, direction):
         kept = []
         for a, b in zip(poly, np.roll(poly, -1, axis=0)):
@@ -1191,7 +1191,7 @@ def roof_courses(faces, columns, rows, rise):
         uv = np.asarray(uv) * (1, -1) + (0, 1)
         normal = -np.cross(points[1] - points[0], points[2] - points[0])
         normal /= max(np.linalg.norm(normal), 1e-9)
-        if normal[1] < 0.22:  # capture includes eaves and undersides in the same paint
+        if (wall and abs(normal[1]) > 0.28) or (not wall and normal[1] < 0.22):
             continue
         face = np.c_[uv * scale, points]
         u0, v0 = face[:, :2].min(0)

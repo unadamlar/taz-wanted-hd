@@ -40,6 +40,7 @@ c scene.hlsl ps_glass ps_3_0 ps_glass
 c scene.hlsl ps_space ps_2_b ps_space
 c scene.hlsl ps_char ps_2_b ps_char
 c scene.hlsl ps_glow ps_2_0 ps_glow
+c scene.hlsl ps_zeppelin_field ps_2_0 ps_zeppelin_field
 c post.hlsl vs_quad vs_3_0 vs_quad
 c post.hlsl ps_bright ps_3_0 ps_bright
 c post.hlsl ps_down ps_3_0 ps_down

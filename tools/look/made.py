@@ -56,5 +56,18 @@ def painted_metal(px):
     return np.repeat(shade[..., None], 3, 2).astype(np.float32), _normal(height, px / 24)
 
 
+def weathered_clay(px):
+    """Broken, nearly horizontal layers with a fine matte grain."""
+    y = np.arange(px)[:, None] / px
+    patch = _noise(px, 2.2, 46)
+    grain = _noise(px, 0.8, 47)
+    seams = 0.5 + 0.5 * np.cos(2 * np.pi * (7 * y + 0.55 * patch))
+    layers = (seams ** 5) * np.clip((patch - 0.24) * 2.1, 0, 1)
+    shade = 0.76 + 0.14 * patch + 0.08 * grain - 0.16 * layers
+    height = 0.26 * patch + 0.18 * grain - 0.16 * layers
+    return np.repeat(shade[..., None], 3, 2).astype(np.float32), _normal(height, px / 30)
+
+
 def tile(kind, px):
-    return {"snow": snow, "sand": sand, "smooth": smooth, "turf": turf, "painted_metal": painted_metal}[kind](px)
+    return {"snow": snow, "sand": sand, "smooth": smooth, "turf": turf, "painted_metal": painted_metal,
+            "weathered_clay": weathered_clay}[kind](px)

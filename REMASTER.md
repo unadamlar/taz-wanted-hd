@@ -96,11 +96,11 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   Known leftovers: Taz's cream face and belly are paler than HD, canyon walls keep big flat faces up close, and the arch's green prop is low-poly.
 - Taz hub done (`extracted/look/reports/step7/tazhub/`, data in `extracted/look/tazhub/runtime/scene18`): turf, dirt paths, clear ponds with fish, the game's
   sky. 6.25M scattered triangles, 7.93-8.06 ms uncapped. Planet X unchanged from this hub (3 real door trips). Not checked: the intro flyover frame by frame, the
-  boss doors, a walk on foot, resize, the 2 GB limit. Leftovers: the palest pink cliffs read slightly like veined marble, pool banks follow low-poly sides.
+  boss doors, a walk on foot, resize, the 2 GB limit. Step 11 polishes the pink cliffs, pond banks and red-sided huts.
 - West levels done: ghost town (night), goldmine (keeps its magenta), Grand Canyon, westboss; hub walls raised in relief, Taz's cream fixed by a
   per-level fill. Grand Canyon is the heaviest level so far (11.7 ms uncapped under load, 7,715 world draws). Westboss starts on its rules page: press Jump.
 - Taz bosses done: tazboss1 (Disco Volcano; `glow_add` draws its additive flames as the game does) and tazboss2 (Sam's zeppelin). Taz's cream reads cooler
-  than HD in tazboss1, and the zeppelin's force field is clear glass where HD shows near-solid cyan.
+  than HD in tazboss1. Step 11 brightens the zeppelin's force field.
 - Bonus levels done (21-29): eight reuse their story level's block through `_bonus()` in `levels.py`; detasmania has its own on the Taz hub's surfaces.
   rcgoldmine, rcicedome and deconstruct used to drop Taz into an endless fall from the test jump (leftover start point names; fixed in `capture.c` 2026-11-27).
   Deconstruct is dark and Taz reads as a dark shape there; deaqua's flat deep-blue sea is now clear turquoise water over sand.
@@ -264,6 +264,24 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   round trips. The geometry and bind audits cover all six scenes. Installed into `play` with the tested DLL and verified file hashes.
   Backup: `~/Games/taz-agents/play-backup-2026-11-29-terrain-edges`.
 
+## Step 11 visual polish (2026-11-29)
+
+- Tazland's red huts have shallow lapped siding over the painted plank courses. The pond banks are welded and rounded
+  in between their original rims, with fine erosion and a separate earth finish. The cliff detail tile uses soft clay
+  layers and matte grain under the original pink paint. The roofs, water surfaces and level collision use the existing data.
+- Looney Lagoon's flat palm fans are replaced by 80 stems with drooping leaflets. The existing trunks carry the new crowns.
+  The title screen's tree-house canopy keeps its leaf shell and removes the original paint only inside the two crown bounds.
+  The lawn shares those textures and stays on its existing material.
+- City hub searchlights use the vertex-alpha falloff without flat face normals, reducing brightness steps across the blimp's cone.
+  The zeppelin's cyan force-field shell gets a brightness lift in Remaster, with the game's animation, alpha and electric arcs.
+- Exported scenes 1, 6 and 18 with CPU Blender. Checked all three plus the two effects under Proton with matched or comparable
+  views, and spot-checked movement, F5/F9, F11, pause, two display resets and scene changes. Data: `extracted/look/visual-review/runtime/`.
+  After checks, installed the tested DLL and three scenes in `play` and verified their hashes. Backup: `~/Games/taz-agents/play-backup-2026-11-29-visual-polish`.
+  Review: `extracted/look/reports/step11/visual/review.jpg`.
+- Finish the remaining visual work before the user's full playtest, then check compatibility and prepare packaging and release.
+  Open visual items include the West hub arch prop, the moat artifact, the high-frame-rate tutorial ribbon, moving door shadows
+  on Planet X and the remaining character-model candidates.
+
 ## How the pieces fit
 
 1. `taz-hd\world` trigger records the level (`capture.c`).
@@ -359,10 +377,10 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
   walls, painted lawn edges and pavement lines. Lawn edge: slabs run up to the real blades (the painted teeth as soil read as brown shards).
   The hub's ground ambient rose (0.054/0.065/0.110 to 0.170/0.137/0.121). The 2026-11-29 canopy and arched-door glare fix
   (`589b5ef`) matches the installed data and was checked in close views, a plaza walk, pause, quickload and two resolution resets.
-  The blimp beam shows faint facets, and the tutorial sign's ribbon breaks into dots above 140 fps. No city intro flyover check.
+  Step 11 reduces the blimp beam's facets. The tutorial sign's ribbon can still break into dots above 140 fps. No city intro flyover check.
 - Title screen and menu fixed 2026-11-28 (`extracted/look/reports/step8/menufix/`): the three trees are real leafy trees (canopies were ruled as
   lawn and grew grass), orange shore, saturated water, clock, pizza box, fridge and Taz no longer washed out. The menu sets `desaturate 0`,
-  no bloom and `hold_shade 0.5`. The big tree's game blob still draws under its leaf shell. Tutorial book: ribbon as bright as HD's, halo quad
+  no bloom and `hold_shade 0.5`. Step 11 removes the big tree's old canopy from under the leaf shell. Tutorial book: ribbon as bright as HD's, halo quad
   not drawn. Not checked: sub-menus, the attract demo, other levels' books and other `powerupglow` uses, levels that hold paint (Planet X, bosses).
   `qa/tomenu.sh` overshoots the new menu; use `step8/menufix/mf.sh`.
 - City levels' coloured light is back (user pick 2026-11-28, `extracted/look/reports/step8/citycolour/`): blue store, red lamp and tint round the

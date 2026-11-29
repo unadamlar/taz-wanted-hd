@@ -86,6 +86,8 @@ MATS = {  # name: albedo, has normal, kind, flags, tile (game units, 0 = mesh UV
     "flat_wind": ("", False, OPAQUE, TWO_SIDED | WIND, 0.0, (1, 1, 1), 0.7, 0, 0),
     "prop": ("", False, OPAQUE, TWO_SIDED, 0.0, (1, 1, 1), 0.7, 0, 0),  # the real 3D stand-ins: flat colour a level's tint of "flat" (its pebbles) leaves alone
 }
+if LEVEL.get("rounded_banks"):
+    MATS["pond_bank"] = ("dirt", True, OPAQUE, TRIPLANAR, TILES["dirt"][1] * K, (0.96, 0.73, 0.52), 0.95, 0.65, 0)
 for name, t in LEVEL.get("tiles", {}).items():
     TILES[name] = ((lambda n=name, t=t: kit.mat_texset(t.get("set", n), SC, t["period"], t.get("sat", 1.0), t.get("val", 1.0),
                                                        t.get("tint", (1.0, 1.0, 1.0)), t["rough"])), t["period"] * SC, t["px"], False)
@@ -129,6 +131,8 @@ BLENDER_MAT = {
     "kit_palm_leaf": "flat_wind",
     "kit_snow_lump": "flat",
 }
+if LEVEL.get("rounded_banks"):
+    BLENDER_MAT["kit_pond_bank"] = "pond_bank"
 
 
 if "rockmass" in MATS:
@@ -515,6 +519,9 @@ for name in sorted(inst):
     place.append((pi, [game_rows(m) for m in inst[name]]))
 
 for o in props:
+    if LEVEL.get("rounded_banks") and o.name == "kit_water_bank":
+        kit.round_water_bank(o.data, SC)
+        o.data.materials[0] = bpy.data.materials.new("kit_pond_bank")
     p, n, c, uv, m = tris_of(o, True)
     ntri = len(p) // 3
     if ntri > SPLIT:
@@ -1077,15 +1084,18 @@ if "buildings" in LEVEL:  # modelled buildings; the game's own are hidden throug
         b_uv = np.array(b_uv) * (1, -1) + (0, 1)
         place_static("kept_" + b_label.rsplit("/", 1)[1], b_p, b_n, b_uv, np.ones_like(b_p), solid_mat(b_label, rough=0.8))
 
-if "roof_courses" in LEVEL:
-    from buildings import roof_courses
-    roof_faces = collections.defaultdict(list)
-    for p, uv, label in game_faces(LEVEL["roof_courses"].__contains__, with_labels=True, static_only=True):
-        roof_faces[label].append((p, uv))
-    for label, faces in roof_faces.items():
-        geo = roof_courses(faces, *LEVEL["roof_courses"][label])
+for surface in ("roof", "siding"):
+    courses = LEVEL.get(surface + "_courses")
+    if not courses:
+        continue
+    from buildings import painted_courses
+    by_label = collections.defaultdict(list)
+    for p, uv, label in game_faces(courses.__contains__, with_labels=True, static_only=True):
+        by_label[label].append((p, uv))
+    for label, faces in by_label.items():
+        geo = painted_courses(faces, *courses[label], wall=surface == "siding")
         if geo is not None:
-            place_static("roof_" + label.rsplit("/", 1)[1], *geo, card_mat(label, roof=True))
+            place_static(surface + "_" + label.rsplit("/", 1)[1], *geo, card_mat(label, roof=True))
 
 # Things the game may move: models in their own space, drawn at the game's transform in place of its draws (hd_solid_draw).
 def paint_families(px):
@@ -1685,9 +1695,10 @@ def profiled_geo(kind, alpha, paint, pos, uv, col, size):
 
 STRIPS = ("banister", "iron", "wood", "boards", "pickets", "guardrail")  # painted along a run of cards that turns corners: any number of facings
 solids, static_hide, static_parts, static_done = {}, set(), [], set()
-for label, (lo, hi) in LEVEL.get("rebuilt_regions", {}).items():
-    # Some building trim shares its paint with distant scenery and moving props. Replace only captured
+for label, region in LEVEL.get("rebuilt_regions", {}).items():
+    # Some scenery shares its paint with distant terrain or moving props. Replace only captured
     # static draws in this region, and keep any triangles from the same draw that lie outside it.
+    lo, hi = region["bounds"]
     for d in solid.capture(captures, {tex_hash[label]}):
         if not solid._identity(d[1]):
             continue
@@ -1695,8 +1706,8 @@ for label, (lo, hi) in LEVEL.get("rebuilt_regions", {}).items():
         if key in solids:
             continue
         dp, du, dc = solid.triangles(d[2], d[3], d[4])
-        centre = dp.mean(1)
-        inside = ((centre >= lo) & (centre <= hi)).all(1)
+        samples = dp if region.get("whole_faces") else dp.mean(1, keepdims=True)
+        inside = ((samples >= lo) & (samples <= hi)).all(axis=(1, 2))
         if not inside.any():
             continue
         p, u, c = dp[~inside], du[~inside], dc[~inside]

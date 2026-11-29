@@ -24,6 +24,7 @@ static int level, loaded_scene = -1;
 #define PLANET_LOOK 30 // an unused scene number: Planet X's own look data
 #define CONTINUE_LOOK 31 // another: the game-over room every level shares
 #define FRONTEND 1
+#define ZEPPELIN 20
 static struct rec *recs; static UINT nrecs, cap_recs;     // this frame's character draws, for their sun map
 static HRESULT (WINAPI *draw_real)(IDirect3DDevice8 *, D3DPRIMITIVETYPE, UINT, UINT);
 static struct { int frames, want; UINT64 look, tsc; double present_ms; UINT world, game, pieces, merged; LARGE_INTEGER last; } m;
@@ -529,6 +530,14 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     if (hd_prepass_needed()) prepass(dev);
     if (blend && !hd_additions_done()) hd_additions(d), merge_state_changed();
     if (api != 0 || shader != 0x152) return quick_restore(dev), hd_sprite_swap(d, raw), 0;
+    if (loaded_scene == ZEPPELIN && !zwrite && !fog && blend && src == D3DBLEND_SRCALPHA && dst == D3DBLEND_INVSRCALPHA &&
+        op == D3DTOP_MODULATE && !textures_bound(0)) {
+        quick_restore(dev);
+        hd_zeppelin_field(d, 1);
+        draw_real(dev, type, start, count);
+        hd_zeppelin_field(d, 0);
+        return 1;
+    }
     if (loaded_scene == PLANET_LOOK) quick_restore(dev);
     if (loaded_scene == PLANET_LOOK && hd_space_begin(d, raw)) { // a redrawn backdrop panel, still at the game's slow turn
         draw_real(dev, type, start, count);

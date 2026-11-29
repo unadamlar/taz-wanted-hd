@@ -1581,6 +1581,30 @@ def mat_water_bed(water_z, depth, scale=1.0):
     return m
 
 
+def round_water_bank(mesh, scale):
+    """Round the slopes between their existing top and bottom edges."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.001 * scale)
+    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=3, use_grid_fill=True)
+    rim = {v for e in bm.edges if e.is_boundary for v in e.verts}
+    inner = [v for v in bm.verts if v not in rim and v.link_edges]
+    for _ in range(3):
+        centres = [sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges) for v in inner]
+        for v, centre in zip(inner, centres):
+            v.co = v.co.lerp(centre, 0.55)
+    bm.normal_update()
+    for v in inner:
+        # The exposed bank has a little erosion relief. Its rim still meets the land and the bed.
+        p = v.co / scale
+        v.co += v.normal * (0.19 * mnoise.noise(p * 1.6) + 0.055 * mnoise.noise(p * 3.2)) * scale
+    for f in bm.faces:
+        f.smooth = True
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+
+
 def water_dress(objects, select, scale=1.0, *, depth=0.7, foam=0.35, walls=True, region=None, coll=None, name="kit_water"):
     """Under each selected (horizontal) water face: a tub (walls + bed) `depth` deep, so
     see-through water has something to show; plus a soft foam ribbon inside the shore."""

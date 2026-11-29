@@ -74,6 +74,7 @@ int hd_additions_done(void);
 // One additive game sprite, blended so it can't burn out.
 void hd_glow_begin(hd_dev d, float scale, float strength, float ribbon); // ribbon > 0: the tutorial book's ribbon, added like the game does, at that strength
 void hd_glow_end(hd_dev d, unsigned long dest_blend);
+void hd_zeppelin_field(hd_dev d, int on);  // the zeppelin's untextured, vertex-coloured force field
 
 // Characters: pixel shader and constants around one draw.
 struct IDirect3DTexture9;

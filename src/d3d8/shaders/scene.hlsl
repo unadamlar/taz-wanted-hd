@@ -295,9 +295,9 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
     float4 tex = tex2D(BASE, i.uv);
     float3 vc = i.c.rgb;
     if (EMIT.y < -50 && i.c.a < 0.45) {
-        // A searchlight's cone (the game fades its vertex alpha along it): light in the air, thinner towards the rim.
-        float rim = abs(dot(normalize(i.n), normalize(EYE.xyz - i.wp.xyz)));
-        return float4(to_gamma(to_linear(saturate(tex.rgb * vc * 2)) * EMIT.x), i.c.a * 2 * (0.45 + 0.55 * rim));
+        // Vertex alpha fades along the cone. Flat face normals would give each panel a different brightness.
+        float fade = i.c.a * lerp(1.1, 1.7, smoothstep(0.0, 0.3, i.c.a));
+        return float4(to_gamma(to_linear(saturate(tex.rgb * vc * 2)) * EMIT.x), fade);
     }
     // A night level's colour is baked into its vertices as blue light: keep how bright, not the tint.
     if (EMIT.w > 0) {
@@ -491,6 +491,15 @@ float4 ps_glow(float2 uv : TEXCOORD0, float4 col : COLOR0) : COLOR
     a = a * a * (3 - 2 * a);
     c.rgb = pow(c.rgb, float3(0.8, 1.2, 2.2));
     return float4(saturate(c.rgb * a * GLOW.y), a);
+}
+
+float4 ps_zeppelin_field(float4 col : COLOR0) : COLOR
+{
+    // The shell's cyan vertex paint and opacity distinguish it from other clear props in the arena.
+    float4 paint = float4(0, 218, 250, 246) / 255.0;
+    float4 delta = abs(col - paint);
+    if (dot(delta, 1) < 0.012) col.rgb *= float3(1, 1.47, 1.63);
+    return col;
 }
 
 // Characters into the sun map: the game's skinning (palette offsets are register numbers), our own shader.

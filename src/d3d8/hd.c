@@ -84,6 +84,7 @@ static UINT ntexs;
 static IDirect3DVertexShader9 *v_world, *v_inst, *v_water, *v_world_float, *v_wind, *v_grass, *v_world_z, *v_inst_z, *v_grass_z, *v_sky, *v_quad, *v_char_z, *v_prop;
 static IDirect3DPixelShader9 *p_space, *p_glass, *p_depth, *p_world, *p_mat, *p_mat2, *p_tiled, *p_inst, *p_card, *p_grass, *p_water, *p_sky, *p_char, *p_glow;
 static IDirect3DPixelShader9 *p_bright, *p_down, *p_up, *p_final, *p_ao, *p_blur, *p_ao_up;
+static IDirect3DPixelShader9 *p_zeppelin_field;
 static IDirect3DVertexDeclaration9 *d_world, *d_inst, *d_quad, *d_char;
 static int atoc;
 
@@ -334,6 +335,7 @@ static int load_shaders(hd_dev d)
     VS(v_world_z, vs_world_depth); VS(v_inst_z, vs_inst_depth); VS(v_grass_z, vs_grass_depth); VS(v_sky, vs_sky); VS(v_quad, vs_quad); VS(v_char_z, vs_char_depth); VS(v_prop, vs_prop);
     PS(p_depth, ps_depth); PS(p_world, ps_world); PS(p_mat, ps_world_mat); PS(p_mat2, ps_world_mat2); PS(p_tiled, ps_inst_tiled); PS(p_inst, ps_inst); PS(p_card, ps_card);
     PS(p_grass, ps_grass); PS(p_water, ps_water); PS(p_sky, ps_sky); PS(p_glass, ps_glass); PS(p_space, ps_space); PS(p_char, ps_char); PS(p_glow, ps_glow);
+    PS(p_zeppelin_field, ps_zeppelin_field);
     PS(p_bright, ps_bright); PS(p_down, ps_down); PS(p_up, ps_up); PS(p_final, ps_final); PS(p_ao, ps_ao); PS(p_blur, ps_ao_blur); PS(p_ao_up, ps_ao_up);
     return ok;
 }
@@ -1719,6 +1721,11 @@ void hd_glow_end(hd_dev d, unsigned long dest_blend)
     IDirect3DDevice9_SetPixelShader(d, NULL);
     IDirect3DDevice9_SetRenderState(d, D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
     IDirect3DDevice9_SetRenderState(d, D3DRS_DESTBLEND, dest_blend);
+}
+
+void hd_zeppelin_field(hd_dev d, int on)
+{
+    IDirect3DDevice9_SetPixelShader(d, on ? p_zeppelin_field : NULL);
 }
 
 // --- post ---------------------------------------------------------------------------------------

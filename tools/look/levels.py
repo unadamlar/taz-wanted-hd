@@ -678,8 +678,10 @@ LEVELS = {
     "tazhub": dict(scene=18, pak="tazhub", blend="tazhub/tazhub.blend", out="tazhub/pass1", rules=TAZHUB_RULES, hand=TAZHUB_HAND, look=TAZHUB_LOOK,
                    hdri=None, hdri_rotation=0.0, hub=(-125.0, -60.0, 140.0, 60.0), sky_panels=True, clutter=False, grass_density=28.0, grass_opts=dict(blades=6, blade_width=0.12),
                    captures=("planet/world-hero.bin", "planet/world-sweep-a.bin", "planet/world-sweep-b.bin"),
-                   materials=tuple(TAZHUB_TILES) + ("lawn", "dirt", "water", "water_bed", "foam", "grass", "flat", "flat_wind"),
-                   tiles=TAZHUB_TILES, detail=TAZHUB_DETAIL, fog_color="#7fc4f4",
+                   materials=tuple(TAZHUB_TILES) + ("lawn", "dirt", "water", "water_bed", "pond_bank", "foam", "grass", "flat", "flat_wind"),
+                   tiles=dict(TAZHUB_TILES, d_cliff=dict(TAZHUB_TILES["d_cliff"], made="weathered_clay", detail=0.58, rough=0.96, normal=1.3)),
+                   detail=TAZHUB_DETAIL, fog_color="#7fc4f4", rounded_banks=True,
+                   siding_courses={f"tazhub/textures/tazmill0{i}": (1, 7, 13.0) for i in (1, 3, 4)},
                    turf_edges=("tazhub/textures/tazwall0[1-6]a",),
                    turf_underpaint={"tazhub/textures/tazwall%02da" % n: "tazhub/textures/tazwall%02d" % (2 if n == 3 else n) for n in range(1, 7)},
                    rebuilt=("tazhub/textures/tazwall0[1-6]a",),
@@ -899,7 +901,9 @@ LEVELS["zoohub"].update(water_clarity=0.92, tints={"water_bed": (1.3, 1.1, 0.85)
 # The menu's right-hand lawn is flat two-tone paint the ground rule missed: lawn material and grass like the left one.
 LEVELS["frontend"]["rules"] += [("frontend/textures/grass_new*", "ground"), ("frontend/textures/tazfern05*", "ground")]
 LEVELS["aqua"].update(buildings=dict(lagoon_castle={}), rebuilt=("aqua/textures/aquasandcas",),
-                       rebuilt_regions={"aqua/textures/aquasandcas2": ((13800, -2400, -9500), (17400, 1450, -5000))})
+                       rebuilt_regions={"aqua/textures/aquasandcas2": dict(bounds=((13800, -2400, -9500), (17400, 1450, -5000)))})
+LEVELS["aqua"]["rules"] = AQUA_RULES + [("aqua/textures/bigtazleaf", "palm")]
+LEVELS["aqua"]["materials"] += ("flat_wind",)
 
 # Reimagined 3D in place of flat cards: the safari's spiky star plants and zigzag roof fringes, city boss's red truss and mesh tube panels,
 # and the Disco Volcano's walkway edge with lit channels where the paint had see-through slots.
@@ -953,8 +957,10 @@ LEVELS["frontend"].update(out="menufix/pass1", desaturate=0.0,
                           trees=("frontend/textures/safarifruitree12",) + tuple(f"frontend/textures/{n}" for n in ("tazwood0[23]a", "tazfern05*", "tazfern02")),
                           materials=LEVELS["frontend"]["materials"] + ("bark", "leaves", "leaf_core"),
                           card_models=(("frontend/textures/fgre", "flower"),),
-                          # the tree house's tree: its two blob crowns are lawn paint in the static world
+                          # The original tree-house canopy shares paints with the lawns below it.
                           crowns=("frontend/textures/tazfern02", "frontend/textures/tazfern02a"), tree_spread=0.88,
+                          rebuilt_regions={f"frontend/textures/{n}": dict(bounds=((3562.5, 2175, -1900), (8250, 5200, 2137.5)), whole_faces=True)
+                                           for n in ("tazfern02", "tazfern02a")},
                           # Taz keeps his paint under a warm fill (the sky's blue ambient greyed his cream); the water is the poster's saturated blue;
                           # half the light shades the paint itself, so the white fridge is not full white inside the igloo
                           char_keep=1.0, char_fill=(0.34, 0.26, 0.14), water_color="#1450e6", water_clarity=0.45, hold_shade=0.5,
