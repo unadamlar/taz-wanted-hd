@@ -24,6 +24,7 @@ void log_line(const char *fmt, ...);
 enum { OPAQUE_KIND, CARD, GRASS, WATER_KIND, GLASS_KIND, CASTER_KIND };
 enum { F_TRIPLANAR = 1, F_TWOSIDED = 2, F_WIND = 4 };
 enum { PASS_COLOUR, PASS_DEPTH, PASS_SHADOW, PASS_GLASS, PASS_NEAR_Z, PASS_NEAR };
+enum { BIND_PAINT = 5 };
 // Our samplers sit above the stages the game uses (it never enables stage 7), so its state caching never sees them.
 enum { SMP_FUR = 5, SMP_LIGHTS = 6, SMP_DEPTH = 7, SMP_NORMAL, SMP_ALBEDO, SMP_SKY, SMP_SHADOW, SMP_CMAP, SMP_AO, SMP_ALBEDO2, SMP_NORMAL2 };
 
@@ -52,7 +53,7 @@ static struct mat *mats; static UINT nmats;
 static struct bind *binds; static UINT nbinds;
 // A game texture's binds in file order (the data has at most two), each over the last, and its glow. Worked out once
 // per texture and scene: scanning every bind and glow per world draw was the look's biggest cost per draw.
-static struct wmat { UINT64 hash; int n; float emit[4], c[6][4], w[2][4]; IDirect3DBaseTexture9 *t[4]; } wmats[1024];
+static struct wmat { UINT64 hash; int n; float emit[4], c[6][4], w[2][4]; IDirect3DBaseTexture9 *t[4], *paint; } wmats[1024];
 static UINT64 *hides; static UINT nhides, nshades; // the last nshades are baked shadow decals
 static struct light *lights; static UINT nlights;
 static float char_at[3] = { 1e30f }; // where the last character's nearest lamps were found
@@ -1438,8 +1439,11 @@ static void make_wmat(struct wmat *e, UINT64 hash)
             float span = glows[i].hi - glows[i].lo;
             e->emit[0] = glows[i].strength, e->emit[1] = glows[i].mask == 3 ? -100 : glows[i].mask ? glows[i].lo : -1, e->emit[2] = glows[i].mask ? 1 / (fabsf(span) < 0.001f ? 0.001f : span) : 1;
         }
-    for (UINT i = 0; i < nbinds && n < 2; i++)
-        if (binds[i].hash == hash && (UINT)binds[i].mat < nmats) b[n++] = &binds[i];
+    for (UINT i = 0; i < nbinds; i++) {
+        if (binds[i].hash != hash || (UINT)binds[i].mat >= nmats) continue;
+        if (binds[i].mask == BIND_PAINT) e->paint = (IDirect3DBaseTexture9 *)mats[binds[i].mat].albedo;
+        else if (n < 2) b[n++] = &binds[i];
+    }
     for (int k = 0; k < n; k++) {
         const struct mat *m = &mats[b[k]->mat];
         static const float weights[4][4] = { { 0, 0, 0, 0 }, { 1, -1, 0, 0 }, { 0.3f, 0.59f, 0.11f, 0 }, { 0, 0, 0, 1 } };
@@ -1455,7 +1459,7 @@ static void make_wmat(struct wmat *e, UINT64 hash)
     e->n = n;
 }
 
-void hd_world_material(hd_dev d, unsigned long long hash)
+static IDirect3DBaseTexture9 *world_material(hd_dev d, unsigned long long hash)
 {
     struct wmat *e = NULL, spare;
     for (UINT i = (UINT)hash & 1023, tries = 0; hash && tries < 64 && !e; i = (i + 1) & 1023, tries++)
@@ -1465,7 +1469,7 @@ void hd_world_material(hd_dev d, unsigned long long hash)
     IDirect3DDevice9_SetPixelShaderConstantF(d, 26, e->emit, 1);
     if (!e->n) {
         IDirect3DDevice9_SetPixelShader(d, p_world);
-        return;
+        return e->paint;
     }
     for (int k = 0; k < e->n; k++) {
         IDirect3DDevice9_SetTexture(d, k ? SMP_NORMAL2 : SMP_NORMAL, e->t[k * 2]);
@@ -1474,6 +1478,13 @@ void hd_world_material(hd_dev d, unsigned long long hash)
     IDirect3DDevice9_SetPixelShaderConstantF(d, 16, e->c[0], e->n * 3);
     IDirect3DDevice9_SetPixelShaderConstantF(d, 22, e->w[0], e->n);
     IDirect3DDevice9_SetPixelShader(d, e->n == 2 ? p_mat2 : p_mat);
+    return e->paint;
+}
+
+void hd_world_material(hd_dev d, unsigned long long hash, int paint)
+{
+    IDirect3DBaseTexture9 *art = world_material(d, hash);
+    if (paint && art) IDirect3DDevice9_SetTexture(d, 0, art);
 }
 
 void hd_world_begin(hd_dev d, const float *world)
@@ -1494,7 +1505,7 @@ void hd_world_end(hd_dev d)
 }
 
 // A single game draw: only the world rows change between draws.
-void hd_world_quick(hd_dev d, const float *world, unsigned long long hash)
+IDirect3DBaseTexture9 *hd_world_quick(hd_dev d, const float *world, unsigned long long hash, int paint)
 {
     if (!quick_ok) {
         hd_camera(d);
@@ -1507,7 +1518,16 @@ void hd_world_quick(hd_dev d, const float *world, unsigned long long hash)
     }
     IDirect3DDevice9_SetVertexDeclaration(d, d_world);
     IDirect3DDevice9_SetVertexShader(d, v_world);
-    hd_world_material(d, hash);
+    IDirect3DBaseTexture9 *art = world_material(d, hash), *base = NULL;
+    if (paint && art && SUCCEEDED(IDirect3DDevice9_GetTexture(d, 0, &base)) && base)
+        IDirect3DDevice9_SetTexture(d, 0, art);
+    return base;
+}
+
+void hd_world_restore_paint(hd_dev d, IDirect3DBaseTexture9 *base)
+{
+    IDirect3DDevice9_SetTexture(d, 0, base);
+    IDirect3DBaseTexture9_Release(base);
 }
 
 void hd_world_float(hd_dev d, float y)

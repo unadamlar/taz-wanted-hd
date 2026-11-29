@@ -563,9 +563,11 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
         IDirect3DDevice8_SetVertexShader(dev, shader);
         return 1;
     }
-    hd_world_quick(d, rows[0], h);
+    struct IDirect3DBaseTexture9 *base = hd_world_quick(d, rows[0], h,
+        !cutscene_playing() || !textures_from_cutscene(textures_bound(0)));
     if (bark) hd_world_float(d, -4055.5f); // the pond's surface
     draw_real(dev, type, start, count);
+    if (base) hd_world_restore_paint(d, base);
     quick_bound = 1;
     stat_world++;
     return 1;
@@ -647,7 +649,7 @@ void look_merge_begin(IDirect3DDevice8 *dev, IDirect3DVertexBuffer8 *vb, IDirect
 void look_merge_texture(IDirect3DDevice8 *dev, IDirect3DBaseTexture8 *tex, UINT64 hash)
 {
     textures_bind_own(dev, 0, textures_effective(tex));
-    hd_world_material(d3d9_device(dev), hash);
+    hd_world_material(d3d9_device(dev), hash, !cutscene_playing() || !textures_from_cutscene(tex));
 }
 
 void look_merge_draw(IDirect3DDevice8 *dev, UINT nverts, UINT first, UINT tris)

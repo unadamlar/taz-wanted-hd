@@ -250,6 +250,20 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   `~/Games/taz-agents/play`; backup: `~/Games/taz-agents/play-backup-2026-11-29-quicksave`.
   Evidence: `extracted/look/reports/step9/quicksave/notes.md` and `final-after.jpg`. Tested under Proton only.
 
+## Step 10 terrain edges (2026-11-29)
+
+- Softened the painted grass-to-dirt joins in the Zoo hub, Safari and the Safari race. The new contours use the game's
+  terrain UVs and the existing grass and dirt materials.
+- Ice Dome and its race have shallow rounded banks on the snow side of the track edges. Looney Lagoon's three yellow
+  cliff-cap textures now follow rounded sand ledges, with the painted sawtooth shadows removed from the red strata.
+  Geometry follows the captured terrain. Scene totals are 0.49M for Ice Dome, 0.26M for the ice race and 0.09M for Lagoon.
+- The exporter writes 36 paint replacements across six scenes. A world-material bind supplies the new paint to the existing
+  draw and its material masks. The quick draw restores the game's stage 0 texture immediately, and the merged draw uses its
+  existing state block. Data: `extracted/look/terrain-edges/runtime/`. Evidence: `extracted/look/reports/step10/edges/review.jpg`.
+- Checked under Proton in two private copies, with fixed views, movement, quickloads, pause, F11, two display resets and level
+  round trips. The geometry and bind audits cover all six scenes. Installed into `play` with the tested DLL and verified file hashes.
+  Backup: `~/Games/taz-agents/play-backup-2026-11-29-terrain-edges`.
+
 ## How the pieces fit
 
 1. `taz-hd\world` trigger records the level (`capture.c`).

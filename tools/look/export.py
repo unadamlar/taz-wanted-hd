@@ -10,7 +10,7 @@ from mathutils import Matrix, Vector, noise as mnoise
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
-import bake, dds, dress, kit, made, props3d, space, solid
+import bake, dds, dress, edges, kit, made, props3d, space, solid
 
 a = argparse.ArgumentParser()
 a.add_argument("--level", default="zoohub")
@@ -2219,6 +2219,38 @@ for label in sorted(tex_hash):
         p, n, c = moss
         place_static("moss_" + label.rsplit("/", 1)[1], p, n, np.zeros((len(p), 2)), c, MAT_ID.get("d_moss", MAT_ID["prop"]))
 
+edge_paint = {}
+if LEVEL.get("painted_edges"):
+    edge_cfg = LEVEL["painted_edges"]
+    edge_faces = collections.defaultdict(list)
+    for points, uv, label in game_faces(edge_cfg.__contains__, with_labels=True, original_names=True, static_only=True):
+        uv = np.array(uv) * (1, -1) + (0, 1)
+        for edge in range(1, len(points) - 1):
+            ids = [0, edge, edge + 1]
+            edge_faces[label].append((points[ids], uv[ids]))
+    for label, faces in sorted(edge_faces.items()):
+        kind = edge_cfg[label]
+        art = edges.repaint(game_rgba(label), kind)
+        if art is None:
+            continue
+        rgba, field, colour = art
+        name = "edge_" + label.rsplit("/", 1)[1]
+        alpha = (rgba[..., 3] < 0.99).any()
+        put_tex(name, dds.mips(rgba, cut=0.5 if alpha else None), b"DXT5" if alpha else b"DXT1")
+        MATS[name] = (name, False, OPAQUE, 0, 0.0, (1, 1, 1), 0.9, 0, 0)
+        MAT_ID[name] = len(MAT_ID)
+        edge_paint[tex_hash[label]] = MAT_ID[name]
+        print("export: softened %s %s (%d source triangles)" % (kind, label, len(faces)))
+        if kind != "grass":
+            uv = np.concatenate([uv for _, uv in faces])
+            repeat = (uv.min(0) < -0.01) | (uv.max(0) > 1.01)
+            rim = edges.relief(faces, field, kind, repeat)
+            if rim is not None:
+                p, n = rim
+                mat = "snowfield" if kind == "snow" else "d_sand"
+                tint = (1, 1, 1) if kind == "snow" else colour
+                place_static(kind + "_" + name, p, n, np.zeros((len(p), 2)), np.tile(tint, (len(p), 1)), MAT_ID[mat])
+
 if LEVEL.get("turf_edges"):
     # Opaque cliff paint needs an overlay, rather than hiding the whole cliff like a cutout card.
     # Dressing replaces lawn materials; the capture object's original name still identifies its surface.
@@ -2453,6 +2485,7 @@ for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
     elif role == "brick":
         binds[h] = brick_binds(h, f)
 bind_list = [b for h in sorted(binds) for b in binds[h]]
+bind_list += [(h, mat, 5, 0.0, 1.0) for h, mat in sorted(edge_paint.items())]
 # Every tree texture goes at a replaced tree's place: dressing may already have renamed a slot (a canopy that shares its paint with a lawn).
 swaps = sorted({(hash_of[n], *(np.array((S @ o.matrix_world).translation) * K))
                 for o in bpy.data.objects if o.get("kit_replaced") for n in hash_of if any(fnmatch.fnmatch(n, p) for p in LEVEL["trees"])})

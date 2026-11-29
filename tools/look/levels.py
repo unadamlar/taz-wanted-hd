@@ -962,6 +962,17 @@ LEVELS["frontend"].update(out="menufix/pass1", desaturate=0.0,
 LEVELS["frontend"]["look"]["grade"]["bloom"] = 0.0
 LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_keep=ZOO_REBUILT_KEEP)
 
+# Clear the painted teeth at the ground-level joins. The solid path surfaces and decorative trim use their own rules.
+for _level, _kind, _names in (
+    ("zoohub", "grass", ("zoohubpath", "zoohubpath6", "zoopathjoiner", "hubpath02")),
+    ("safari", "grass", ("pestsaf06", "grassedge2", "grassedge4", "grassjoiner3", "grassjoiner4")),
+    ("rcsafari", "grass", ("pestsaf06", "grassedge2", "grassedge4", "grassjoiner3", "grassjoiner4")),
+    ("icedome", "snow", tuple("snowturf" + n for n in ("01", "02", "09c", "16", "25", "31", "34", "40", "43", "44", "46"))),
+    ("rcicedome", "snow", tuple("snowturf" + n for n in ("01", "02", "09c", "16", "25", "31", "34", "40", "43", "44", "46"))),
+    ("aqua", "cap", ("orangeyelledge07", "orangeyelledge08", "orangeyelledge09")),
+):
+    LEVELS[_level]["painted_edges"] = {f"{_level}/textures/{n}": _kind for n in _names}
+
 # Roof paint stays on the raised courses, including the original worn edges and nail marks.
 LEVELS["westhub"]["roof_courses"] = {f"westhub/textures/{name}": (columns, 1, 23.0) for name, columns in (
     ("spookhouse_newroof", 5), ("spookhouse_newroof__top", 5), ("spookhouse_roof_tile", 1))}

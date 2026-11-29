@@ -47,6 +47,8 @@ bind (24 bytes): how a game texture's world surface gets a material
                2 where its brightness is above the threshold (brick faces, not mortar)
                3 where its lowest channel is above the threshold (pale trim painted on brick)
                4 whole surface, the game's colour multiplied by the material (lo -1, hi 0), to add grain and relief
+               5 base paint replacement for an ordinary Remaster world draw. Uses the material's albedo in the game's UVs.
+                 It supplies the paint sampled by masks 0–4 and does not occupy either detail-material slot.
   f32 lo, hi   smoothstep range for the mask
                x = r - g (mask 1), 0.3r + 0.59g + 0.11b (mask 2) or min(r, g, b) (mask 3), on the game texture's raw sRGB values
                t = saturate((x - lo) / (hi - lo)); m = t * t * (3 - 2 * t). lo > hi inverts the mask.
