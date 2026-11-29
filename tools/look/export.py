@@ -1024,6 +1024,9 @@ if "chain" in LEVEL or "grill" in LEVEL:
 
 if "buildings" in LEVEL:  # modelled buildings; the game's own are hidden through the level's `rebuilt` textures
     import buildings
+    for b_cfg in LEVEL["buildings"].values():  # a builder that redraws the game's own faces asks for them by texture
+        if "faces" in b_cfg:
+            b_cfg["game"] = [b_c for b_c, _ in game_faces(lambda b: any(fnmatch.fnmatch(b, pat) for pat in b_cfg["faces"]))]
     for b_name, b_parts in buildings.build(LEVEL["buildings"]).items():
         for b_mat, b_geo in b_parts.items():
             place_static("%s_%s" % (b_name, b_mat), *b_geo, MAT_ID[b_mat])

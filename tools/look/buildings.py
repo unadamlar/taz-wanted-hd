@@ -311,6 +311,76 @@ def arch_points(w, spring, rise, n=9):
     return [(-w, 0.0)] + [(w * math.cos(t), spring + rise * math.sin(t)) for t in a] + [(w, 0.0)]
 
 
+def merge_quads(tris):
+    """Pairs triangles that share an edge and nearly a plane into quads: (bottom left, bottom right, top right, top left)
+    reading along the face's longer horizontal run. Triangles without a partner are left out."""
+    def key(v):
+        return tuple(np.round(v, 0))
+    left, quads = list(range(len(tris))), []
+    nrm = [np.cross(t[1] - t[0], t[2] - t[0]) for t in tris]
+    nrm = [n / max(np.linalg.norm(n), 1e-9) for n in nrm]
+    while left:
+        i = left.pop()
+        ki = {key(v) for v in tris[i]}
+        for j in left:
+            kj = {key(v) for v in tris[j]}
+            if len(ki & kj) == 2 and abs(nrm[i] @ nrm[j]) > 0.9:
+                pts = np.array(list(ki | kj))
+                if len(pts) != 4:
+                    continue
+                left.remove(j)
+                lo = pts[np.argsort(pts[:, 1])]
+                d = lo[1] - lo[0]
+                ax = 0 if abs(d[0]) >= abs(d[2]) else 2
+                b = sorted(lo[:2], key=lambda q: q[ax])
+                t = sorted(lo[2:], key=lambda q: q[ax])
+                quads.append(np.array([b[0], b[1], t[1], t[0]]))
+                break
+    return quads
+
+
+class Face:
+    """A four-cornered game face to lay shallow ornament on: at(u, v, off) is a point u along, v up, `off` out of it."""
+    def __init__(self, quad, towards):
+        self.q = np.asarray(quad, float)
+        n = np.cross(self.q[1] - self.q[0], self.q[3] - self.q[0])
+        n /= np.linalg.norm(n)
+        self.n = n if n @ np.asarray(towards, float) >= 0 else -n
+        self.w = np.linalg.norm(self.q[1] - self.q[0])
+        self.h = np.linalg.norm(self.q[3] - self.q[0])
+
+    def at(self, u, v, off=0.0):
+        a, b, c, d = self.q
+        return (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + c * u) * v + self.n * off
+
+    def slab(self, M, mat, u0, u1, v0, v1, off, colour, base=0.0):
+        """A flat block lying on the face: its front and four edges."""
+        f = [self.at(u0, v0, off), self.at(u1, v0, off), self.at(u1, v1, off), self.at(u0, v1, off)]
+        g = [self.at(u0, v0, base), self.at(u1, v0, base), self.at(u1, v1, base), self.at(u0, v1, base)]
+        M.quad(mat, f, colour, self.n)
+        mid = sum(f) / 4
+        for k in range(4):
+            e = [g[k], g[(k + 1) % 4], f[(k + 1) % 4], f[k]]
+            M.quad(mat, e, np.asarray(colour) * 0.86, sum(e) / 4 - mid)
+
+    def fret(self, M, mat, u, v0, v1, width, off, colour, base=0.0, steps=3, up=False):
+        """A stepped carving, widest at the top (or at the foot with `up`): what the game painted as a flat triangle."""
+        for k in range(steps):
+            hw = width / 2 * (steps - k) / steps / self.w
+            a, b = (v0 + (v1 - v0) * k / steps, v0 + (v1 - v0) * (k + 1) / steps) if up else (v1 - (v1 - v0) * (k + 1) / steps, v1 - (v1 - v0) * k / steps)
+            self.slab(M, mat, u - hw, u + hw, a, b, off, colour, base)
+
+    def stud(self, M, mat, u, v, size, off, colour, base=0.0):
+        """A four-sided pointed stone, set on its corner."""
+        c, du, dv = self.at(u, v, off), size / self.w, size / self.h
+        ring = [self.at(u - du, v, base), self.at(u, v - dv, base), self.at(u + du, v, base), self.at(u, v + dv, base)]
+        for k in range(4):
+            tri = np.array([ring[k], ring[(k + 1) % 4], c])
+            nn = np.cross(tri[1] - tri[0], tri[2] - tri[0])
+            nn /= np.linalg.norm(nn)
+            M.tris(mat, tri, np.broadcast_to(nn if nn @ self.n > 0 else -nn, (3, 3)), M.tone(colour, 0.06))
+
+
 def watchtower(cfg):
     """The zoo's guard tower: flared brick shaft with real quoins, a corbelled plaster lookout, timber posts and a slate roof.
     Out of Taz's reach behind the pitch wall, so only its place and size are kept."""
@@ -693,7 +763,246 @@ def castle(cfg):
     return M.done()
 
 
-BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle}
+def leaf(M, root, axis, side, length, width, colour, droop=0.3, fold=0.4):
+    """A broad jungle leaf folded along its midrib, with paler veins: flat facets, both sides. axis runs stalk to tip."""
+    axis, side = np.asarray(axis, float) / np.linalg.norm(axis), np.asarray(side, float) / np.linalg.norm(side)
+    up = np.cross(side, axis)
+    up = up / np.linalg.norm(up) * (1 if up[1] >= 0 else -1)
+    t = np.linspace(0, 1, 10)[:, None]
+    ac = np.array([-1, -0.5, 0, 0.5, 1.0])[None, :]
+    half = width / 2 * np.sin(np.pi * np.clip(t, 0.02, 1) ** 0.75) ** 0.8
+    spine = np.asarray(root, float) + t * length * axis - (droop * length * t ** 2) * up
+    g = spine[:, None] + (half * ac)[..., None] * side + (fold * half * np.abs(ac))[..., None] * up
+    base = np.asarray(colour, float)
+    i, j = np.mgrid[:9, :4]
+    quad = np.stack([g[i, j], g[i, j + 1], g[i + 1, j + 1], g[i + 1, j]], 2).reshape(-1, 4, 3)
+    shade = (0.94 + 0.09 * (i % 2) + np.where((j == 1) | (j == 2), 0.1, 0.0)).reshape(-1, 1)   # vein bands, lighter by the midrib
+    nn = np.cross(quad[:, 1] - quad[:, 0], quad[:, 3] - quad[:, 0]) + np.cross(quad[:, 3] - quad[:, 2], quad[:, 1] - quad[:, 2])
+    nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
+    nn[nn @ up < 0] *= -1
+    tri = quad[:, [0, 1, 2, 0, 2, 3]]
+    for sgn, tone in ((1, 1.0), (-1, 0.72)):
+        M.tris("prop", (tri - sgn * 1.5 * nn[:, None]).reshape(-1, 3), np.repeat(nn * sgn, 6, 0), np.repeat(np.clip(base * shade * tone, 0, 1), 6, 0))
+
+
+def leaves(M, root, spread, lift, n, length, width, colour, droop=0.3, start=0.0, arc=2 * math.pi):
+    """A tuft of leaves fanning out from a point: `spread` and `lift` set how flat they lie."""
+    for k in range(n):
+        a = start + arc * (k + 0.5) / n + M.rng.uniform(-0.15, 0.15)
+        leaf(M, root, (math.cos(a) * spread, lift * M.rng.uniform(0.8, 1.2), math.sin(a) * spread), (-math.sin(a), 0.0, math.cos(a)),
+             length * M.rng.uniform(0.8, 1.1), width, M.tone(colour, 0.1), droop=droop)
+
+
+def temple(cfg):
+    """The safari gate: plinths with urns, the stair risers and a colonnade of four stepped pylons under stone lintels.
+    Where Taz can touch (plinths, risers, the walls beside the pond) the game's own faces are redrawn as stone and carry
+    carving a few units deep; the pylons and lintels above his reach are new shapes. The painted purple triangles are
+    stepped stone inlay, the painted leaves real ones."""
+    M = Mesh(31)
+    stone, pale, band, dark = srgb("#d3c8e8"), srgb("#e4dcf2"), srgb("#9f89c6"), srgb("#4a2c76")
+    soil, green = srgb("#3a2a22"), srgb("#3f9a3a")
+    ZC = -1456.0
+    BAYS = (10137.0, 13555.0, 16971.0, 20384.0)   # where each pylon's foot starts
+    PLINTHS = ((6522.5, -633.0, -3545.0), (6522.5, -2310.0, -3545.0), (8674.5, -539.5, -3419.0), (8674.5, -2387.5, -3419.0))  # centre x, z, top
+    tris = []
+    for f in cfg["game"]:
+        f = np.asarray(f, float)
+        tris += [f[[0, k, k + 1]] for k in range(1, len(f) - 1)]
+    walls, plinths, risers = [], [], []
+    for t in tris:
+        c, size = t.mean(0), np.ptp(t, 0)
+        if c[0] > 9100:
+            if t[:, 1].max() <= -3020:
+                walls.append(t)
+        elif size[1] > 500:
+            plinths.append(t)
+        elif size[1] < 130 and (size[0] < 1 or size[2] < 100) and max(size[0], size[2]) > 500:
+            risers.append(t)
+
+    def away(t, c):
+        n = np.cross(t[1] - t[0], t[2] - t[0])
+        n /= max(np.linalg.norm(n), 1e-9)
+        return n if n @ (t.mean(0) - c) >= 0 else -n
+
+    def body(c):  # the middle of the wall a point belongs to
+        bx = min(BAYS, key=lambda b: abs(c[0] - b - 500)) + 500
+        return np.array([bx, -3450.0, ZC + math.copysign(1240.0, c[2] - ZC)])
+
+    def box_of(c):
+        px, pz, top = min(PLINTHS, key=lambda q: abs(c[0] - q[0]) + abs(c[2] - q[1]))
+        return np.array([px, top - 460, pz])
+
+    def riser_out(t):
+        return np.array([-1.0, 0, 0]) if np.ptp(t[:, 0]) < 1 else np.array([0, 0, math.copysign(1.0, t[:, 2].mean() - ZC)])
+
+    for group, out, col in ((walls, lambda t: away(t, body(t.mean(0))), stone), (plinths, lambda t: away(t, box_of(t.mean(0))), stone),
+                            (risers, riser_out, pale)):
+        for t in group:
+            M.tris("d_stone", t, np.broadcast_to(out(t), (3, 3)), col, t[:, [0, 1]] / 900.0 + t[:, [2, 2]] / 900.0)
+
+    def frieze(F, v0, v1, step, width, proud, skip=None):
+        """A purple band with stepped inlay at a steady spacing along the face."""
+        F.slab(M, "d_stone", 0.0, 1.0, v0, v1, proud, band)
+        n = max(1, int(F.w // step))
+        for i in range(n):
+            u = (i + 0.5) / n
+            if skip is None or not skip(u):
+                F.fret(M, "d_stone", u, v0 + 0.12 * (v1 - v0), v1 - 0.12 * (v1 - v0), width, proud * 2.2, dark, base=proud)
+
+    def diamond(F, u, v, size, proud, base=0.0):
+        """A stepped rhombus with a pale stud in its middle."""
+        dv = size / F.h
+        F.fret(M, "d_stone", u, v - dv, v, 2 * size, proud, dark, base=base, up=True)
+        F.fret(M, "d_stone", u, v, v + dv, 2 * size, proud, dark, base=base)
+        F.stud(M, "d_stone", u, v, size * 0.3, proud + size * 0.14, pale, base=proud)
+
+    # the walls beside the pond: base course, frieze, coping; a stepped rhombus under each pylon
+    for q in merge_quads(walls):
+        c = q.mean(0)
+        s = math.copysign(1.0, c[2] - ZC)
+        inner = abs(c[2] - ZC) < 1250
+        F = Face(q, (0, 0, -s if inner else s))
+        if abs(F.n[0]) > 0.5 or F.w < 200:
+            continue
+        F.slab(M, "d_stone", 0.0, 1.0, 0.0, 0.085, 5.0, stone * 0.88)
+        frieze(F, 0.68, 0.84, 235.0, 150.0, 2.5)
+        top = [F.at(0, 1, 6) - (0, 36, 0), F.at(1, 1, 6) - (0, 36, 0)]
+        M.beam("d_stone", top[0], top[1], (64, 72), pale, bevel=16)
+        if 700 < F.w < 850 and any(abs(c[0] - b - 385) < 60 for b in BAYS):
+            diamond(F, 0.5, 0.36, 120.0, 6.0)
+
+    # plinths: base course, frieze, a cap that keeps the top's height, leaves climbing the two outer faces, and an urn
+    for q in merge_quads(plinths):
+        cen = box_of(q.mean(0))
+        F = Face(q, q.mean(0) - cen)
+        F.slab(M, "d_stone", 0.0, 1.0, 0.0, 0.1, 6.0, stone * 0.88)
+        frieze(F, 0.66, 0.82, 270.0, 160.0, 3.0)
+        if F.n[0] < -0.5 or F.n[2] * (cen[2] - ZC) > 0.5:
+            t_ = (F.q[1] - F.q[0]) / F.w
+            for lean_, ln, wd in ((-0.75, 300, 170), (-0.36, 430, 210), (0.0, 520, 230), (0.36, 430, 210), (0.75, 300, 170)):
+                leaf(M, F.at(0.5, 0.1, 8) + t_ * lean_ * 110, np.array([0, 1.0, 0]) + t_ * lean_ + F.n * 0.08, t_, ln, wd, M.tone(green, 0.1), droop=0.13)
+    for (px, pz, top), ux in zip(PLINTHS, (6589.0, 6589.0, 8741.0, 8741.0)):
+        hx, hz = 419.5, 268.0
+        for a, b in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):  # cap: a splayed slab whose top is the game's top
+            o = np.array([(a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2])
+            ring = lambda g, y: [(px + a[0] * (hx + g), y, pz + a[1] * (hz + g)), (px + b[0] * (hx + g), y, pz + b[1] * (hz + g))]
+            lo, mid, hi, inn = ring(0, top - 92), ring(30, top - 60), ring(30, top), ring(0, top)
+            for r0, r1, tw in ((lo, mid, o - (0, 0.6, 0)), (mid, hi, o), (hi, inn, (0, 1, 0))):
+                M.quad("d_stone", [r0[0], r0[1], r1[1], r1[0]], pale, tw)
+        px = ux
+        M.round("d_stone", (px, pz), [(165, top), (172, top + 24), (120, top + 50), (138, top + 74), (224, top + 132), (262, top + 255), (250, top + 330),
+                                     (232, top + 372), (252, top + 392), (258, top + 410), (240, top + 424)], pale, sides=24, caps=(False, False))
+        M.round("d_stone", (px, pz), [(240, top + 424), (206, top + 418), (200, top + 384)], pale * 0.9, sides=24, caps=(False, False), inside=True)
+        M.round("prop", (px, pz), [(200, top + 386), (3, top + 392)], soil, sides=24, caps=(False, False), inside=True)
+        M.round("d_stone", (px, pz), [(262, top + 226), (269, top + 236), (269, top + 284), (260, top + 294)], band, sides=24, caps=(False, False))
+
+    # stair risers: a purple course with a row of dentils
+    for q in merge_quads(risers):
+        t = (q[0] + q[1] + q[2] + q[3]) / 4
+        F = Face(q, (-1, 0, 0) if np.ptp(q[:, 0]) < 1 else (0, 0, math.copysign(1.0, t[2] - ZC)))
+        F.slab(M, "d_stone", 0.0, 1.0, 0.22, 0.8, 2.0, band)
+        n = max(1, int(F.w // 150))
+        for i in range(n):
+            u = (i + 0.5) / n
+            F.slab(M, "d_stone", u - 34 / F.w, u + 34 / F.w, 0.34, 0.68, 5.0, dark, base=2.0)
+
+    # pylons and lintels, out of reach
+    cx = 500.0
+    for bay in BAYS:
+        for s in (1, -1):
+            with M.at((bay, 0.0, ZC), (1, 0, 0), (0, 1, 0), (0, 0, s)):
+                for y0, y1, hx, w0, w1 in ((-3044, -2700, 860, 880, 1440), (-2700, -2350, 700, 865, 1400), (-2350, -1990, 540, 845, 1340)):
+                    wc, hw = (w0 + w1) / 2, (w1 - w0) / 2
+                    M.frustum("d_stone", [(y0, cx, wc, hx, hw), (y1 - 40, cx, wc - 10, hx - 22, hw - 8)], M.tone(stone, 0.03), bevel=26, caps=(False, False))
+                    M.box("d_stone", (cx - hx - 2, y1 - 46, w0 - 28), (cx + hx + 2, y1 + 10, w1 + 12), pale, bevel=16)
+                    for sx in (-1, 1):
+                        F = Face([(cx + sx * hx, y0, w0 + 40), (cx + sx * hx, y0, w1 - 40), (cx + sx * (hx - 22), y1 - 46, w1 - 58), (cx + sx * (hx - 22), y1 - 46, w0 + 22)], (sx, 0, 0))
+                        frieze(F, 0.42, 0.78, 240.0, 150.0, 7.0)
+                    for sw, wf, wt in ((-1, w0, w0 - 2), (1, w1, w1 - 18)):
+                        F = Face([(cx - hx + 40, y0, wf), (cx + hx - 40, y0, wf), (cx + hx - 62, y1 - 46, wt), (cx - hx + 62, y1 - 46, wt)], (0, 0, sw))
+                        frieze(F, 0.42, 0.78, 240.0, 150.0, 7.0, skip=lambda u, hx=hx: abs(u - 0.5) * 2 * hx < 250 and hx < 600)
+                ya, yb, ca, cb, ha, hb, xa, xb = -1990.0, -1010.0, 1085.0, 960.0, 245.0, 225.0, 310.0, 255.0
+                M.frustum("d_stone", [(ya - 30, cx, ca, xa, ha), (yb, cx, cb, xb, hb)], stone, bevel=30, caps=(False, False))
+                faces = [Face([(cx + sx * xa, ya, ca - ha + 40), (cx + sx * xa, ya, ca + ha - 40), (cx + sx * xb, yb, cb + hb - 40), (cx + sx * xb, yb, cb - hb + 40)], (sx, 0, 0)) for sx in (-1, 1)]
+                faces += [Face([(cx - xa + 40, ya, ca + sw * ha), (cx + xa - 40, ya, ca + sw * ha), (cx + xb - 40, yb, cb + sw * hb), (cx - xb + 40, yb, cb + sw * hb)], (0, 0, sw)) for sw in (-1, 1)]
+                for F in faces:
+                    F.slab(M, "d_stone", 0.2, 0.8, 0.05, 0.95, 8.0, band)
+                    for v in (0.2, 0.5, 0.8):
+                        diamond(F, 0.5, v, 96.0, 22.0, base=8.0)
+                M.frustum("d_stone", [(yb, cx, cb, xb, hb), (yb + 50, cx, cb, 320, 290), (yb + 95, cx, cb, 320, 290), (yb + 110, cx, cb, 300, 270)], pale, bevel=20, caps=(False, True))
+                for sx in (-1, 1):
+                    for sw in (-1, 1):  # a roof comb of four stepped blocks
+                        ox, ow = cx + sx * 230, cb + sw * 200
+                        M.box("d_stone", (ox - 56, yb + 104, ow - 56), (ox + 56, yb + 200, ow + 56), stone, bevel=12)
+                        M.box("d_stone", (ox - 34, yb + 196, ow - 34), (ox + 34, yb + 262, ow + 34), pale, bevel=10)
+                leaves(M, (cx, yb + 112, cb), 1.0, 0.75, 7, 600, 250, green, droop=0.55)
+                for sx in (-1, 1):  # tufts where the tower meets its top step
+                    leaves(M, (cx + sx * (xa + 60), ya + 14, ca), 1.0, 0.9, 3, 420, 200, green, droop=0.4, start=(0 if sx > 0 else math.pi) - 1.0, arc=2.0)
+        with M.at((bay, 0.0, ZC)):
+            M.box("d_stone", (cx - 240, -1400, -860), (cx + 240, -1130, 860), stone, bevel=28)
+            M.box("d_stone", (cx - 190, -1136, -600), (cx + 190, -1076, 600), pale, bevel=14)
+            M.box("d_stone", (cx - 275, -1500, -190), (cx + 275, -1010, 190), pale, bevel=24)
+            for sx in (-1, 1):
+                F = Face([(cx + sx * 240, -1385, -700), (cx + sx * 240, -1385, 700), (cx + sx * 240, -1145, 700), (cx + sx * 240, -1145, -700)], (sx, 0, 0))
+                frieze(F, 0.18, 0.82, 230.0, 160.0, 7.0, skip=lambda u: abs(u - 0.5) < 0.16)
+                F = Face([(cx + sx * 275, -1500, -190), (cx + sx * 275, -1500, 190), (cx + sx * 275, -1010, 190), (cx + sx * 275, -1010, -190)], (sx, 0, 0))
+                F.slab(M, "d_stone", 0.12, 0.88, 0.1, 0.9, 8.0, band)
+                diamond(F, 0.5, 0.5, 130.0, 24.0, base=8.0)
+            for sw in (-1, 1):
+                for k, (w_in, y_lo, hx) in enumerate(((520, -1520, 215), (620, -1640, 195), (710, -1760, 175))):  # corbels stepping down to each pylon
+                    M.box("d_stone", (cx - hx, y_lo, sw * w_in), (cx + hx, y_lo + 124, sw * 840), M.tone(pale if k % 2 else stone, 0.03), bevel=16)
+                leaves(M, (cx, -1090, sw * 230), 1.0, 0.5, 3, 520, 230, green, droop=0.5, start=(0 if sw > 0 else math.pi) + math.pi / 2 - 0.9, arc=1.8)
+    return M.done()
+
+
+def ice_gate(cfg):
+    """The ice palace's tunnel mouth as a built arch: jambs and a ring of cut ice blocks with a keystone, a snow cap and
+    icicles, standing where the game painted block lines round the hole. The opening is nowhere narrower than the game's;
+    the snow mound behind keeps the game's shape."""
+    M = Mesh(41)
+    ices = (srgb("#86cdf0"), srgb("#6fbfea"), srgb("#a5dcf6"), srgb("#7cc6ee"))
+    snow, deep = srgb("#f6fafe"), srgb("#4f9fdc")
+    Z0, FLOOR, SPRING, A, RISE, T = -1432.0, -4300.0, -3400.0, 480.0, 475.0, 210.0
+    XF, XB = -12195.0, -12640.0   # the arch's face and how far it runs back into the mound
+
+    def outline(grow, n=11):
+        """(z, y) round the opening from the left foot to the right, pushed out by `grow`; block joints fall on these."""
+        pts = [(Z0 - A - grow, FLOOR + (SPRING - FLOOR) * k / 4) for k in range(5)]
+        pts += [(Z0 - (A + grow) * math.cos(t), SPRING + (RISE + grow) * math.sin(t)) for t in np.linspace(0, math.pi, n + 1)[1:-1]]
+        return pts + [(Z0 + A + grow, FLOOR + (SPRING - FLOOR) * k / 4) for k in range(4, -1, -1)]
+
+    inner, outer = outline(0.0), outline(T)
+    n = len(inner) - 1
+    for k in range(n):
+        key = k == n // 2
+        proud = (46.0 if key else M.rng.uniform(0, 16))
+        grow = 40.0 if key else M.rng.uniform(-8, 14)
+        q = [np.array(inner[k]), np.array(inner[k + 1]), np.array(outer[k + 1]), np.array(outer[k])]
+        mid = sum(q) / 4
+        q[2], q[3] = q[2] + (q[2] - mid) / np.linalg.norm(q[2] - mid) * grow, q[3] + (q[3] - mid) / np.linalg.norm(q[3] - mid) * grow
+        gap = [mid + (v - mid) * (1 - 9.0 / np.linalg.norm(v - mid)) for v in q]         # a joint between blocks
+        face = [mid + (v - mid) * (1 - 34.0 / np.linalg.norm(v - mid)) for v in q]       # the bevel
+        rings = [[(XB, y, z) for z, y in gap], [(XF + proud - 22, y, z) for z, y in gap], [(XF + proud, y, z) for z, y in face]]
+        M.loft("d_ice", np.array(rings), M.tone(ices[k % 4] if not key else ices[2], 0.04), caps=(False, True))
+    # the soffit behind the joints, so no gap shows the mound, and a deep blue reveal
+    M.loft("d_ice", np.array([[(XB, y, z) for z, y in inner], [(XF - 30, y, z) for z, y in inner]]), deep, caps=(False, False), closed=False, inside=True)
+    back = outline(T - 20)
+    M.loft("d_ice", np.array([[(XB + 10, y, z) for z, y in back], [(XF - 34, y, z) for z, y in back]]), deep * 0.9, caps=(False, False), closed=False)
+    # snow lying on the arch, thick at the crown and thinning down the haunches
+    top = [(z, y) for z, y in outline(T + 6, 21) if y > SPRING + 60]
+    lay = []
+    for dx, lift, sink in ((XB, 30, 0), (XF - 150, 120, 0), (XF + 10, 130, 0), (XF + 62, 70, 30), (XF + 50, 0, 46)):
+        lay.append([(dx, y + lift * max(0.12, math.sin(math.pi * i / (len(top) - 1))) ** 0.7 - sink, z) for i, (z, y) in enumerate(top)])
+    M.loft("d_ice", np.array(lay), snow, smooth=True, caps=(False, False), closed=False)
+    # icicles under the snow's lip and along the soffit's edge
+    for i in range(1, len(top) - 1, 2):
+        z, y = top[i]
+        ln = M.rng.uniform(90, 230) * (0.6 + 0.4 * math.sin(math.pi * i / (len(top) - 1)))
+        M.round("d_ice", (XF + 44, z + M.rng.uniform(-20, 20)), [(3, y - 40 - ln), (15, y - 40 - ln * 0.45), (24, y - 30), (20, y + 6)], ices[2], sides=7, caps=(False, False))
+    return M.done()
+
+
+BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle, "temple": temple, "ice_gate": ice_gate}
 
 
 def build(cfg):
