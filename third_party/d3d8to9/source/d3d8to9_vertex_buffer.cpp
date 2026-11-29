@@ -39,9 +39,13 @@ ULONG STDMETHODCALLTYPE Direct3DVertexBuffer8::AddRef()
 {
 	return ProxyInterface->AddRef();
 }
+extern "C" void look_vb_freed(IDirect3DVertexBuffer8 *vb);
 ULONG STDMETHODCALLTYPE Direct3DVertexBuffer8::Release()
 {
-	return ProxyInterface->Release();
+	const ULONG left = ProxyInterface->Release();
+	if (left == 0)
+		look_vb_freed(this);
+	return left;
 }
 
 HRESULT STDMETHODCALLTYPE Direct3DVertexBuffer8::GetDevice(IDirect3DDevice8 **ppDevice)

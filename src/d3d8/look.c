@@ -53,10 +53,13 @@ void look_install(void *dp)
 // The CPU's cycle counter: under Wine QueryPerformanceCounter is a system call, and two per draw were a fifth of the frame.
 static UINT64 ticks(void) { return __builtin_ia32_rdtsc(); }
 
-static void drop_recs(void)
+static void drop_recs(void) { nrecs = 0; }
+
+// The game frees a buffer by calling Release until none is left, whoever else holds it, so a reference of ours would
+// only be released later into whatever took its address (once the Remaster's own scenery buffer). None is kept.
+void look_vb_freed(IDirect3DVertexBuffer8 *vb)
 {
-    for (UINT i = 0; i < nrecs; i++) IDirect3DVertexBuffer8_Release(recs[i].vb);
-    nrecs = 0;
+    for (UINT i = 0; i < nrecs; i++) if (recs[i].vb == vb) recs[i].vb = NULL;
 }
 
 // A world draw leaves our shaders bound for the next one: putting the game's back after each cost Direct3D 9 a full
@@ -285,8 +288,9 @@ static void record_char(IDirect3DDevice8 *dev, DWORD shader, D3DPRIMITIVETYPE ty
     UINT stride;
     IDirect3DDevice8_GetRenderState(dev, D3DRS_CULLMODE, &cull);
     if (cull == D3DCULL_CW || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return;
+    IDirect3DVertexBuffer8_Release(vb);
     struct rec *e = add_rec();
-    if (!e) { IDirect3DVertexBuffer8_Release(vb); return; }
+    if (!e) return;
     e->vb = vb, e->shader = shader, e->stride = stride, e->start = start, e->count = count, e->type = type;
     IDirect3DDevice8_GetVertexShaderConstant(dev, 0, e->m, 96);
 }
@@ -321,8 +325,7 @@ static void char_shadows(IDirect3DDevice8 *dev)
             float lc[4][4];
             for (int a = 0; a < 4; a++)
                 for (int b = 0; b < 4; b++) lc[a][b] = clip[a][0] * e->m[88][b] + clip[a][1] * e->m[89][b] + clip[a][2] * e->m[90][b] + clip[a][3] * e->m[91][b];
-            IDirect3DVertexBuffer8_AddRef(e->vb);
-            if (IDirect3DVertexBuffer8_Release(e->vb) <= 1) continue; // freed by a scene change since: drawing it crashes in DXVK
+            if (!e->vb) continue; // freed by a scene change since: drawing it crashes in DXVK
             int bones = 3;
             for (int c = 0; c < NCHAR; c++) if (chars[c].game == e->shader) bones = chars[c].bones;
             hd_cmap_draw(d, d3d9_vb(e->vb), e->stride, e->type, e->start, e->count, e->m[0], lc[0], bones);
