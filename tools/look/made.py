@@ -46,5 +46,15 @@ def smooth(px):
     return np.full((px, px, 3), 0.5, np.float32), np.dstack([np.full((px, px), 0.5, np.float32)] * 2 + [np.ones((px, px), np.float32)])
 
 
+def painted_metal(px):
+    """Cloudy worn paint with small scuffs and fine surface grain; neutral so each sheet keeps its colour."""
+    patch, scuff, grain = _noise(px, 2.0, 81), _noise(px, 1.2, 82), _noise(px, 0.4, 83)
+    # Soft patches remain visible at a distance, while the finer scuffs and shallow pitting read up close.
+    worn = np.clip((scuff - 0.54) / 0.24, 0, 1)
+    shade = np.clip(0.66 + 0.42 * patch + 0.14 * (grain - 0.5) - 0.15 * worn, 0.4, 1.0)
+    height = 0.18 * patch + 0.22 * grain - 0.12 * worn
+    return np.repeat(shade[..., None], 3, 2).astype(np.float32), _normal(height, px / 24)
+
+
 def tile(kind, px):
-    return {"snow": snow, "sand": sand, "smooth": smooth, "turf": turf}[kind](px)
+    return {"snow": snow, "sand": sand, "smooth": smooth, "turf": turf, "painted_metal": painted_metal}[kind](px)

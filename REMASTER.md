@@ -202,6 +202,11 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   Data: `extracted/look/station/runtime/scene13`. Verified front, roof, platform and gable views, movement/jump,
   F5/F9, F11, pause, two display resets and a level round trip under Proton. Installed into `play` after visual review;
   backup: `~/Games/taz-agents/play-backup-2026-11-29-station`. Review: `extracted/look/reports/step9/buildings/station-review.jpg`.
+- Station texture follow-up: the new roof's generic iron grain read too flat. The panels now use their own procedural
+  worn-paint material with soft mottling, scuffs and fine normal grain. Only the station roof uses it; existing material
+  tiles match the previous export. Geometry and the 1.26M scene triangle count stay the same. Verified close/wide views,
+  F11, level reloads and two display resets, then installed in `play` (backup `play-backup-2026-11-29-station-texture`).
+  Comparison: `extracted/look/reports/step9/station-texture/texture-review.jpg` (previous finish left, textured right).
 - Next moss pass (user request, 2026-11-29): audit all hanging-moss graphics, starting with Tazland's remaining original
   zigzag bands and curtains. Upgrade every matching hanging-moss use across the levels in one pass with the reusable
   `hang_moss()` treatment; inventory the texture families and placements, including those outside the earlier cliff-top

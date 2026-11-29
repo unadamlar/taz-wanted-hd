@@ -1098,7 +1098,7 @@ def station(cfg):
     for q in roof_quads:
         F = Face(q, (0, 1, 0))
         # The dark underside closes the seams and keeps the original collision envelope covered.
-        M.quad("d_iron", q, blue[1] * 0.65, F.n)
+        M.quad("station_metal", q, blue[1] * 0.65, F.n)
         M.quad("d_plank", q - F.n * 16, wood, -F.n)
         across = max(1, round(F.w / 460))
         courses = max(1, round(F.h / 420))
@@ -1115,10 +1115,10 @@ def station(cfg):
                 ut0, ut1 = upper[col:col + 2]
                 top = [F.at(u0, v0, 26), F.at(u1, v0, 26), F.at(ut1, v1, 9), F.at(ut0, v1, 9)]
                 lower = [p - F.n * 7 for p in top]
-                M.loft("d_iron", [lower, top], colour)
-                M.beam("d_iron", top[0] + F.n * 3, top[1] + F.n * 3, (10, 7), seam * 0.85, bevel=2, up=F.n)
+                M.loft("station_metal", [lower, top], colour)
+                M.beam("station_metal", top[0] + F.n * 3, top[1] + F.n * 3, (10, 7), seam * 0.85, bevel=2, up=F.n)
                 # A folded standing seam runs up each sheet; it is narrower than the painted pale stripe.
-                M.beam("d_iron", top[0] + F.n * 2, top[3] + F.n * 2, (8, 12), colour * 0.8, bevel=2, up=F.n)
+                M.beam("station_metal", top[0] + F.n * 2, top[3] + F.n * 2, (8, 12), colour * 0.8, bevel=2, up=F.n)
                 for v, lift, left, right in ((v0 + 24 / F.h, 26, u0, u1), (v1 - 24 / F.h, 10, ut0, ut1)):
                     for u in (left + 24 / F.w, right - 24 / F.w):
                         p = F.at(u, v, lift)
