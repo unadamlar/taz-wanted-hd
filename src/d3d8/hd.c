@@ -213,7 +213,7 @@ static IDirect3DTexture9 *named_tex(hd_dev d, const char *name)
     return texs[ntexs++].t = load_dds(d, path);
 }
 
-// The bits Taz's spin throws are CPU-projected cards: dust puffs, rock crumbs and the flowers and leaves torn from plants
+// The bits Taz throws about are CPU-projected cards: his spin's dust puffs, sandwich crumbs and the flowers and leaves torn from plants
 // get lit, high-resolution art in the Remaster look (tools/look/sprites.py).
 // The game binds a texture once and draws many cards, so ours stays until the next draw of anything else puts the game's back.
 static const struct { unsigned long long hash; const char *name; } sprites[] = {
