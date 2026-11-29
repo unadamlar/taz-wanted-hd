@@ -138,8 +138,8 @@ def crumb(n=128, seed=11):
 
 
 def streak(n=256, seed=7):
-    """The tornado's ribbon (replaces resTex/spin; the game tints it brown, white or black and fades its ends): a soft
-    brush stroke of fine wind lines along its length, fuller than the original's thin ramp, tapering to a point at both ends."""
+    """The tornado's ribbon (replaces resTex/spin; the game tints it brown, white or black and fades its ends): a bold
+    brush stroke of wind lines along its length, fuller and more opaque so the whirl reads with full force, tapering to a point at both ends."""
     rng = np.random.default_rng(seed)
     v, u = np.mgrid[0:n, 0:n] / n
     t = np.abs(v * 2 - 1)
@@ -148,9 +148,9 @@ def streak(n=256, seed=7):
         g = np.asarray(Image.fromarray(rng.random((k, 1)).astype(np.float32)).resize((1, n), Image.BICUBIC))
         ph = np.asarray(Image.fromarray(rng.uniform(0, 2 * np.pi, (k, 1)).astype(np.float32)).resize((1, n), Image.BICUBIC))
         lines += amp * np.clip(g + 0.25 * np.sin(2 * np.pi * u + ph), 0, 1)
-    wide = np.sin(np.pi * u) ** 0.4  # one card is one whole ribbon: it swells in the middle and runs out to a point
-    alpha = smooth(1.0, 0.25, t / np.maximum(wide, 1e-3)) * (0.7 + 0.3 * smooth(0.25, 0.75, lines))
-    g = (0.76 + 0.18 * smooth(0.3, 0.8, lines)) * (1.04 - 0.12 * v)  # matte: lighter along the top
+    wide = np.sin(np.pi * u) ** 0.22  # holds full width across most of the ribbon, tapering cleanly at the tips
+    alpha = smooth(1.0, 0.58, t / np.maximum(wide, 1e-3)) * (0.88 + 0.12 * smooth(0.2, 0.7, lines))
+    g = (0.86 + 0.14 * smooth(0.25, 0.75, lines)) * (1.04 - 0.08 * v)  # matte: lighter along the top, strong contrast
     return np.dstack([g, g, g, alpha]).astype(np.float32)
 
 

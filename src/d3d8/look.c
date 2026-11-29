@@ -592,6 +592,13 @@ const void *look_ribbon(D3DPRIMITIVETYPE type, UINT *count, const void *data, UI
                 const BYTE *cb = (const BYTE *)&b[6], *cc = (const BYTE *)&c[6];
                 for (int j = 0; j < 4; j++) ((BYTE *)&o[6])[j] = (BYTE)(cb[j] + (cc[j] - cb[j]) * t + 0.5f);
             }
+    for (int i = 0; i < n; i += 2) { // widen slightly to offset the brush stroke's soft feathered edges
+        for (int j = 0; j < 3; j++) {
+            float mid = 0.5f * (out[i][j] + out[i + 1][j]), half = 0.5f * (out[i + 1][j] - out[i][j]) * 1.3f;
+            out[i][j] = mid - half;
+            out[i + 1][j] = mid + half;
+        }
+    }
     *count = n - 2;
     return out;
 }
