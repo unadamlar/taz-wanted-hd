@@ -289,19 +289,32 @@ static void queue(struct job *j)
     SetEvent(work);
 }
 
-// Writes bgra to path on the decode thread and frees it.
+static DWORD WINAPI write_png(void *arg)
+{
+    struct job *j = arg;
+    CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    if (!png_write(j->path, j->w[0], j->h[0], j->dump)) log_line("could not write %s", j->path);
+    CoUninitialize();
+    free(j->dump);
+    free(j);
+    return 0;
+}
+
+// Writes bgra to path and frees it. On its own thread: a full-size screenshot takes about 2 s, and a loading screen
+// whose tiles waited behind it on the decode thread drew the old art.
 void queue_png(const char *path, UINT w, UINT h, BYTE *bgra)
 {
     struct job *j = calloc(1, sizeof *j);
-    if (!j) {
-        free(bgra);
-        return;
+    HANDLE t = NULL;
+    if (j) {
+        snprintf(j->path, sizeof j->path, "%s", path);
+        j->dump = bgra;
+        j->w[0] = w;
+        j->h[0] = h;
+        t = CreateThread(NULL, 0, write_png, j, 0, NULL);
     }
-    snprintf(j->path, sizeof j->path, "%s", path);
-    j->dump = bgra;
-    j->w[0] = w;
-    j->h[0] = h;
-    queue(j);
+    if (t) CloseHandle(t);
+    else free(bgra), free(j);
 }
 
 static void queue_dump(UINT64 hash, const D3DSURFACE_DESC *d, const BYTE *bits, INT pitch)
