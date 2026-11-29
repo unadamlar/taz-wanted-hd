@@ -813,9 +813,10 @@ def dome_protos():
 
 
 def caster_proto():
-    """Depth-only copies of the doors and the flag, for the sun map: the game draws them after it is built."""
+    """Depth-only copies of static Planet X props. The swinging leaves supply their actual poses at runtime."""
     x0, y0, x1, y1 = (v * K for v in LEVEL["hub"])
-    faces = [c for c, _ in game_faces(lambda label: dress.role_of(label) == "gameplay") if x0 < c[:, 0].mean() < x1 and y0 < c[:, 2].mean() < y1]
+    faces = [c for c, _ in game_faces(lambda label: dress.role_of(label) == "gameplay" and not label.endswith("hubxdoor"))
+             if x0 < c[:, 0].mean() < x1 and y0 < c[:, 2].mean() < y1]
     parts = [(c[[0, 1, 2]][None], np.tile(np.cross(c[1] - c[0], c[2] - c[0]), (1, 3, 1))) for c in faces]
     parts += [(c[[0, 2, 3]][None], np.tile(np.cross(c[1] - c[0], c[2] - c[0]), (1, 3, 1))) for c in faces if len(c) == 4]
     return solid_proto("shadow_casters", parts, "caster")
@@ -825,6 +826,7 @@ if "wire" in LEVEL:
     place.append((barbed_wire(bpy.data.objects[LEVEL["wire"]]), None))
 if "dome" in LEVEL:
     place += [(pi, None) for pi in (*dome_protos(), caster_proto())]
+    LEVEL["live_door_shadows"] = 1
 
 fp = {}
 for line in open(os.path.join(ext, "textures", "fingerprints.tsv")):
@@ -941,6 +943,20 @@ def place_static(name, p, n, uv, c, mat):
         j = (t[:, None] * 3 + [0, 1, 2]).ravel()
         place.append((add_proto("%s.%d" % (name, cid & 0xffff), p[j], n[j], c[j], uv[j], np.full(len(j), mat)), None))
     print("export: %s, %d triangles" % (name, len(p) // 3))
+
+
+if sections := LEVEL.get("moat_underfill"):
+    # The camera can slip below the path at the south bank, where the original terrain has no soil underneath it.
+    fill = []
+    for back, front in zip(sections, sections[1:]):
+        for a, b, c, d in zip(back, back[1:], front, front[1:]):
+            fill.extend((a, c, b, b, c, d))
+    p = np.array(fill, dtype=np.float32)
+    tris = p.reshape(-1, 3, 3)
+    normals = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+    place_static("moat_underfill", p, np.repeat(normals, 3, axis=0), np.zeros((len(p), 2)),
+                 np.broadcast_to((0.74, 0.68, 0.60), p.shape), MAT_ID["dirt"])
 
 
 def relief(cfg):
@@ -1695,10 +1711,43 @@ def profiled_geo(kind, alpha, paint, pos, uv, col, size):
 
 STRIPS = ("banister", "iron", "wood", "boards", "pickets", "guardrail")  # painted along a run of cards that turns corners: any number of facings
 solids, static_hide, static_parts, static_done = {}, set(), [], set()
+
+
+def bevel_prop(triangles, width):
+    """Round the edges of a captured prop while carrying its paint onto the bevels."""
+    mesh = bmesh.new()
+    uv = mesh.loops.layers.uv.new("paint")
+    points = {}
+    for positions, paint in triangles.values():
+        verts = []
+        for p in positions[::-1]:  # reverse game winding for Blender's bevel tool
+            key = tuple(np.round(p, 2))
+            if key not in points:
+                points[key] = mesh.verts.new(p)
+            verts.append(points[key])
+        if len(set(verts)) != 3 or mesh.faces.get(verts):
+            continue
+        face = mesh.faces.new(verts)
+        for loop, coord in zip(face.loops, paint[::-1]):
+            loop[uv].uv = coord
+    mesh.normal_update()
+    edges = [e for e in mesh.edges if e.is_manifold and e.calc_face_angle(0) > 0.22]
+    bmesh.ops.bevel(mesh, geom=edges, offset=width, segments=4, affect="EDGES", clamp_overlap=True)
+    bmesh.ops.triangulate(mesh, faces=list(mesh.faces))
+    mesh.normal_update()
+    p = np.array([tuple(loop.vert.co) for face in mesh.faces for loop in face.loops])
+    n = np.array([tuple(loop.vert.normal) for face in mesh.faces for loop in face.loops])
+    u = np.array([tuple(loop[uv].uv) for face in mesh.faces for loop in face.loops])
+    mesh.free()
+    return p, n, u
+
+
 for label, region in LEVEL.get("rebuilt_regions", {}).items():
     # Some scenery shares its paint with distant terrain or moving props. Replace only captured
     # static draws in this region, and keep any triangles from the same draw that lie outside it.
     lo, hi = region["bounds"]
+    bevel = region.get("bevel", 0)
+    prop_faces = {}
     for d in solid.capture(captures, {tex_hash[label]}):
         if not solid._identity(d[1]):
             continue
@@ -1710,6 +1759,9 @@ for label, region in LEVEL.get("rebuilt_regions", {}).items():
         inside = ((samples >= lo) & (samples <= hi)).all(axis=(1, 2))
         if not inside.any():
             continue
+        if bevel:
+            for p, u in zip(dp[inside], du[inside]):
+                prop_faces[tuple(sorted(tuple(np.round(q, 2)) for q in p))] = (p, u)
         p, u, c = dp[~inside], du[~inside], dc[~inside]
         if not len(p):
             p, u, c = np.zeros((1, 3, 3)), np.zeros((1, 3, 2)), np.ones((1, 3, 3))  # a zero-area draw hides this piece
@@ -1717,6 +1769,10 @@ for label, region in LEVEL.get("rebuilt_regions", {}).items():
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         solids[key] = add_proto("region%d" % len(protos), p.reshape(-1, 3).astype(np.float32), np.repeat(n, 3, 0).astype(np.float32),
                                 dds.to_linear(c.reshape(-1, 3)).astype(np.float32), u.reshape(-1, 2).astype(np.float32), np.full(p.size // 3, solid_mat(label)))
+    if prop_faces:
+        p, n, u = bevel_prop(prop_faces, bevel)
+        colour = np.broadcast_to((0.87, 0.77, 0.72), p.shape)
+        place_static("bevel_" + label.rsplit("/", 1)[1], p, n, u, colour, card_mat(label, roof=True))
 cfg = dict(LEVEL.get("solids") or dict(cards={}, soft=()))
 cfg["cards"] = dict(cfg["cards"])
 for l in tex_hash:  # painted cards (bushes, flowers, leaves, signs), by rule: real 3D stand-ins where each card stands
@@ -2626,7 +2682,7 @@ vals = [
     ("saturation", grade["saturation"]), ("contrast", LEVEL.get("contrast", 1.15)),
     ("water_height", water_y), ("water_color", kit.srgb(LEVEL.get("water_color", "#2aa6c8"))), ("water_clarity", LEVEL.get("water_clarity", 0.72)),
     ("grass_fade_start", 5000.0), ("grass_fade_end", 10000.0), ("sky_scale", sky_scale * LEVEL.get("sky_gain", 1.0)),
-] + [(k, LEVEL[k]) for k in ("unbake", "unbake_keep", "char_fill", "char_keep", "char_lamp", "hold", "shadow_floor", "glow_add", "desaturate", "hold_shade") if k in LEVEL]
+] + [(k, LEVEL[k]) for k in ("unbake", "unbake_keep", "char_fill", "char_keep", "char_lamp", "hold", "shadow_floor", "glow_add", "desaturate", "hold_shade", "live_door_shadows") if k in LEVEL]
 with open(os.path.join(tmp, "level.ini"), "w") as f:
     f.write("[level]\n")
     for k, x in vals:

@@ -45,10 +45,16 @@ struct target { IDirect3DTexture9 *t; IDirect3DSurface9 *s; UINT w, h; };
 
 static struct level {
     float sun[3], sun_col[3], sky[3], ground[3], soft, ao_radius, ao_strength, fog[3], fog_start, fog_end;
-    float exposure, bloom_t, bloom_s, sat, contrast, water_h, water[3], clarity, fade0, fade1, sky_scale, unbake, unbake_keep, char_fill[3], char_keep, char_lamp, hold, shadow_y, glow_add, desat, hold_shade;
+    float exposure, bloom_t, bloom_s, sat, contrast, water_h, water[3], clarity, fade0, fade1, sky_scale, unbake, unbake_keep, char_fill[3], char_keep, char_lamp, hold, shadow_y, glow_add, desat, hold_shade, live_door_shadows;
 } lv;
 
 static int scene_no = -1;
+// Keep the door leaves' small CPU meshes, since the game can free their vertex buffers between frames.
+#define DOOR_CASTERS 64
+#define DOOR_VERTICES 72
+struct door_caster { float world[12]; UINT leaf, type, count; BYTE vertices[DOOR_VERTICES * 36]; };
+static struct door_caster door_casters[2][DOOR_CASTERS];
+static UINT door_counts[2], door_capture;
 static struct mat *mats; static UINT nmats;
 static struct bind *binds; static UINT nbinds;
 // A game texture's binds in file order (the data has at most two), each over the last, and its glow. Worked out once
@@ -289,6 +295,7 @@ static void read_ini(void)
         K("bloom_threshold", bloom_t, 1), K("bloom_strength", bloom_s, 1), K("saturation", sat, 1), K("contrast", contrast, 1),
         K("water_height", water_h, 1), K("water_color", water, 3), K("water_clarity", clarity, 1),
         K("grass_fade_start", fade0, 1), K("grass_fade_end", fade1, 1), K("sky_scale", sky_scale, 1), K("unbake", unbake, 1), K("unbake_keep", unbake_keep, 1), K("char_fill", char_fill, 3), K("char_keep", char_keep, 1), K("char_lamp", char_lamp, 1), K("hold", hold, 1), K("shadow_floor", shadow_y, 1), K("glow_add", glow_add, 1), K("desaturate", desat, 1), K("hold_shade", hold_shade, 1),
+        K("live_door_shadows", live_door_shadows, 1),
     };
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
@@ -620,6 +627,7 @@ void hd_unload(void)
     memset(wmats, 0, sizeof wmats);
     char_at[0] = 1e30f;
     scene_no = -1, shadow_built = 0;
+    door_counts[0] = door_counts[1] = door_capture = 0;
 }
 
 int hd_loaded(void) { return scene_no >= 0; }
@@ -1304,6 +1312,37 @@ void hd_prepass_end(hd_dev d)
 }
 
 int hd_shadow_needed(void) { return !shadow_built && scene_no >= 0 && smap && hdr.t; }
+int hd_live_door_shadows(void) { return lv.live_door_shadows > 0; }
+
+void hd_door_shadow(unsigned leaf, int type, unsigned count, unsigned vertices, const void *data, const float *world)
+{
+    if (vertices > DOOR_VERTICES || door_counts[door_capture] == DOOR_CASTERS) return;
+    struct door_caster *door = &door_casters[door_capture][door_counts[door_capture]++];
+    memcpy(door->world, world, sizeof door->world);
+    door->leaf = leaf;
+    door->type = type;
+    door->count = count;
+    memcpy(door->vertices, data, vertices * 36);
+    memset(door->vertices + vertices * 36, 0, sizeof door->vertices - vertices * 36);
+}
+
+static void finish_door_shadows(void)
+{
+    UINT next = door_capture, prev = 1 - next, count = door_counts[next];
+    if (!count) return;  // a pause or a frame drawn without the look has no door samples
+    // The game can cull a whole door while its shadow still lands in view.
+    unsigned seen = 0;
+    for (UINT i = 0; i < count; i++) seen |= 1u << door_casters[next][i].leaf;
+    for (UINT i = 0; i < door_counts[prev] && count < DOOR_CASTERS; i++) {
+        const struct door_caster *door = &door_casters[prev][i];
+        if (!(seen & (1u << door->leaf))) door_casters[next][count++] = *door;
+    }
+    door_counts[next] = count;
+    if (count != door_counts[prev] || memcmp(door_casters[next], door_casters[prev], count * sizeof *door_casters[next]))
+        shadow_built = 0;
+    door_counts[prev] = 0;
+    door_capture = prev;
+}
 
 // Orthographic light rows: uv + depth (rows) and clip (for rendering), centred on ctr.
 static void light_rows(float rows[3][4], float cl[4][4], const float *ctr, float hw, float dmin, float dmax, float bias)
@@ -1356,7 +1395,7 @@ static void shadow_done(hd_dev d)
 
 void hd_shadow_begin(hd_dev d)
 {
-    // The whole level's additions, plus a margin: a stable map made once.
+    // Cover the whole level's additions plus a margin, with a fixed projection across door poses.
     float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f }, ctr[3], hw = 0;
     for (UINT i = 0; i < nchunks; i++)
         for (int a = 0; a < 3 && chunks[i].hi[0] - chunks[i].lo[0] < 1e6f; a++) { // not an open sea: it casts nothing
@@ -1378,13 +1417,21 @@ void hd_shadow_begin(hd_dev d)
     IDirect3DDevice9_SetVertexShader(d, v_world_z);
     IDirect3DDevice9_SetPixelShader(d, p_depth);
     memcpy(cclip, cl, 64);
-    log_line("hd: static shadow map covers %.0f units", 2 * hw);
+    if (!door_counts[1 - door_capture]) log_line("hd: static shadow map covers %.0f units", 2 * hw);
 }
 
 void hd_shadow_end(hd_dev d)
 {
     float cl[4][4];
     memcpy(cl, cclip, 64);
+    if (door_counts[1 - door_capture]) {
+        IDirect3DDevice9_SetTexture(d, 0, (IDirect3DBaseTexture9 *)white);
+        for (UINT i = 0; i < door_counts[1 - door_capture]; i++) {
+            const struct door_caster *door = &door_casters[1 - door_capture][i];
+            vs_constants(d, cl, door->world);
+            IDirect3DDevice9_DrawPrimitiveUP(d, door->type, door->count, door->vertices, 36);
+        }
+    }
     vs_constants(d, cl, NULL);
     draw_instances(d, PASS_SHADOW);
     IDirect3DDevice9_SetTexture(d, 0, NULL);
@@ -1786,5 +1833,6 @@ void hd_frame_end(hd_dev d)
     unbind_common(d);
     post_done = additions_done = prepass_done = sky_done = 0;
     ndone = 0;
+    if (hd_live_door_shadows()) finish_door_shadows();
     check_reload(d);
 }

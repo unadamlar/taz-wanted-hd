@@ -37,6 +37,8 @@ void hd_prepass_end(hd_dev d);
 
 // Static sun map, built once per scene from the same draws.
 int hd_shadow_needed(void);
+int hd_live_door_shadows(void);
+void hd_door_shadow(unsigned leaf, int type, unsigned count, unsigned vertices, const void *data, const float *world);
 void hd_shadow_begin(hd_dev d);
 void hd_shadow_end(hd_dev d);
 

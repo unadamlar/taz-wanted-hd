@@ -755,6 +755,7 @@ LEVELS = {
                     buildings=dict(station=dict(faces=dict(roof=("westhub/textures/station_roof_[1-4]*",),
                                                            siding=("westhub/textures/station_side_front", "westhub/textures/station_side_frn_top")))),
                     rebuilt=("westhub/textures/station_roof_[1-4]*", "westhub/textures/station_side_front", "westhub/textures/station_side_frn_top"),
+                    rebuilt_regions={"westhub/textures/station_backside": dict(bounds=((-8300, 4180, 4380), (-7400, 5030, 6100)), whole_faces=True, bevel=36.0)},
                     relief=dict(textures=("westhub/textures/vert_strips*", "westhub/textures/wwrock*"), tint=(0.9, 1.075, 1.25), min_area=6.0, cell=0.4, depth=0.3, band=1.1, block=1.6, foot=1.8, border=0.8),
                     fog_color="#f4d8b0", ground_tint=(0.82, 0.62, 0.42), sky_gain=1.3, char_keep=0.55, char_fill=(-0.65, -0.6, -0.5), tints={"d_sand": (2.0, 1.66, 1.05), "d_canyon": (1.8, 2.15, 2.5), "d_cliff": (1.8, 2.15, 2.5), "flat": (1.3, 0.86, 0.7)}),
     "ghost": dict(scene=14, pak="ghost", blend="westhub/ghost/ghost.blend", out="westhub/ghost/pass1", rules=GHOST_RULES, hand=GHOST_HAND,
@@ -897,7 +898,14 @@ LEVELS["rcicedome"]["clusters"] = tuple((tuple(p.replace("icedome/", "rcicedome/
 LEVELS["zoohub"]["clusters"] = ((("zoohub/textures/snowxmas0[1-7]",), "pine"),)
 # Moat bed readable through the water, ice with more grain and relief, a warm fill so Taz's back isn't a dark disc against the sun.
 LEVELS["zoohub"].update(water_clarity=0.92, tints={"water_bed": (1.3, 1.1, 0.85)}, char_fill=(0.22, 0.2, 0.2),
-                        tiles=dict(ZOO_TILES, d_ice=dict(ZOO_TILES["d_ice"], detail=0.3, normal=0.9)))
+                        tiles=dict(ZOO_TILES, d_ice=dict(ZOO_TILES["d_ice"], detail=0.3, normal=0.9)),
+                        moat_underfill=(
+                            ((-220, -4410, -1000), (1200, -4395, -1000), (1760, -4400, -1000), (2340, -4390, -1000)),
+                            ((-220, -4400, -400), (1200, -4380, -400), (1760, -4360, -400), (2340, -4340, -400)),
+                            ((-220, -4395, 380), (1200, -4375, 380), (1760, -4160, 380), (2340, -4075, 380)),
+                            ((-220, -4390, 650), (1200, -4375, 650), (1760, -4210, 650), (2340, -4180, 650)),
+                            ((-220, -4390, 1380), (1200, -4310, 1380), (1760, -4110, 1380), (2340, -4260, 1380)),
+                        ))
 # The menu's right-hand lawn is flat two-tone paint the ground rule missed: lawn material and grass like the left one.
 LEVELS["frontend"]["rules"] += [("frontend/textures/grass_new*", "ground"), ("frontend/textures/tazfern05*", "ground")]
 LEVELS["aqua"].update(buildings=dict(lagoon_castle={}), rebuilt=("aqua/textures/aquasandcas",),

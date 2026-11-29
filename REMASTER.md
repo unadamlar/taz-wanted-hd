@@ -278,9 +278,22 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   views, and spot-checked movement, F5/F9, F11, pause, two display resets and scene changes. Data: `extracted/look/visual-review/runtime/`.
   After checks, installed the tested DLL and three scenes in `play` and verified their hashes. Backup: `~/Games/taz-agents/play-backup-2026-11-29-visual-polish`.
   Review: `extracted/look/reports/step11/visual/review.jpg`.
-- Finish the remaining visual work before the user's full playtest, then check compatibility and prepare packaging and release.
-  Open visual items include the West hub arch prop, the moat artifact, the high-frame-rate tutorial ribbon, moving door shadows
-  on Planet X and the remaining character-model candidates.
+
+## Step 12 visual fixes (2026-11-29)
+
+- The West hub arch prop keeps its green paint with a softer bevel and finer grain. The rebuild covers the 22 captured prop
+  triangles by the arch. Other parts of the station that share its texture keep their original geometry.
+- The Zoo hub south bank has a shallow layer of soil below its path. At the low camera angles that could see through to the
+  green sky backdrop, the soil closes the opening. The change is in the render mesh, with the existing walkable ground and water.
+- The tutorial ribbon keeps the fractional part of its fade step and emits at the 60 Hz rate on faster displays. Under Proton,
+  eight consecutive frames showed 126–144 visible ribbon particles at 60 fps and 139–144 at 176 fps. The stock uncapped run reached 350.
+- Planet X's door leaves cast sun shadows using their most recent game transforms. The renderer retains the last pose of each
+  leaf that leaves view. The Tazland round trip verified changing caster matrices through the door swing and a return to the hub.
+- Two-player She-Devil uses a 49,824-triangle mesh built from Looney Lagoon captures. The game loaded the replacement in split-screen
+  Destruction and drew it during play. The asset is `extracted/meshes/out/8802e2ee3f8c5d75.bin`.
+- The verified DLL, three scenes and She-Devil mesh are installed in `play`. The backup is `play-backup-2026-11-29-visual-fixes`.
+  Review images, logs and file hashes are in `extracted/look/reports/step12/visual/`. The user's full playtest comes next,
+  followed by compatibility, packaging and release.
 
 ## How the pieces fit
 
@@ -372,12 +385,11 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
   maps other than Ghost Town's, or through a resolution change while it plays (it should fall back to HD).
 - The fade for scenery by the camera is not checked in motion, and the water only along one run beside the moat. A sprite
   closer to the camera than fading scenery may draw behind it.
-- With the camera pressed against the end of the moat, a few frames show a flat green patch and the moat wall. Cause unknown.
 - City hub leftovers fixed 2026-11-28 (`extracted/look/reports/step8/cityfix/`): shop door glare, lamp-lit grass, searchlight cones, dark close-up
   walls, painted lawn edges and pavement lines. Lawn edge: slabs run up to the real blades (the painted teeth as soil read as brown shards).
   The hub's ground ambient rose (0.054/0.065/0.110 to 0.170/0.137/0.121). The 2026-11-29 canopy and arched-door glare fix
   (`589b5ef`) matches the installed data and was checked in close views, a plaza walk, pause, quickload and two resolution resets.
-  Step 11 reduces the blimp beam's facets. The tutorial sign's ribbon can still break into dots above 140 fps. No city intro flyover check.
+  Step 11 reduces the blimp beam's facets. The city intro flyover still needs review.
 - Title screen and menu fixed 2026-11-28 (`extracted/look/reports/step8/menufix/`): the three trees are real leafy trees (canopies were ruled as
   lawn and grew grass), orange shore, saturated water, clock, pizza box, fridge and Taz no longer washed out. The menu sets `desaturate 0`,
   no bloom and `hold_shade 0.5`. Step 11 removes the big tree's old canopy from under the leaf shell. Tutorial book: ribbon as bright as HD's, halo quad
@@ -409,8 +421,7 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
   the ice has more grain, and a warm fill keeps Taz's back readable with the sun behind him. In the playable copy (backup `play-backup-2026-11-28-zoo`).
   The zoo buildings were subsequently rebuilt; the safari temple gate, ice palace arch, watchtower post seating and
   aquarium castle colours were verified and installed by 2026-11-29 (see Step 8).
-- Planet X: the red planet under the dome keeps its low-poly shape, craters and white crosses. Door shadows don't follow a door while it
-  swings open. Coming back from it reloads the hub's look, a pause of about 0.5 s in the zoo.
+- Returning from Planet X reloads the hub's look, with a pause of about 0.5 s in the zoo.
 - The elephant's hide goes on any untextured character's mid-grey parts. An 18-leg walk found only the elephant, but did
   not cover the whole hub.
 - One test visit to the city drew no grass, trees or other added scenery (`extracted/look/checks/screens-ab1`), in a session using live

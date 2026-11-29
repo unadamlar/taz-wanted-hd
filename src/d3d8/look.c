@@ -41,11 +41,47 @@ static int __cdecl draw_attached(void *instance, int a, int b)
     return r;
 }
 
+// The book particle fade is 8.8 fixed point. Above 127 fps the stock code truncated the frame's
+// fade to zero before shifting it to fixed point, so old sprites stayed until the 350-slot pool filled.
+__attribute__((used)) static const float particle_fixed_scale = 256.0f;
+
+__attribute__((naked)) static void book_particle_decay(void)
+{
+    __asm__("fmuls _particle_fixed_scale\n\t"
+            "movl $0x5db730, %eax\n\t"
+            "call *%eax\n\t"
+            "movl 0x20(%esi), %ecx\n\t"
+            "ret");
+}
+
+static void *__cdecl book_particle_spawn(void *pool, const void *position, int alpha, int flags, const void *velocity)
+{
+    static DWORD last_frame = (DWORD)-1;
+    static float credit = 1;
+    static int spawn;
+    if (last_frame != presents) {
+        last_frame = presents;
+        // All points on the ribbon emit together, at the stock 60 Hz density on a faster display.
+        float fps = FPS;
+        credit += fps > 60 ? 60 / fps : 1;
+        spawn = credit >= 1;
+        if (spawn) credit -= 1;
+    }
+    if (!spawn) return NULL;
+    return ((void *(__cdecl *)(void *, const void *, int, int, const void *))0x55c430)(pool, position, alpha, flags, velocity);
+}
+
 void look_install(void *dp)
 {
     draw_real = dp;
     redirect_call((BYTE *)0x477f1c, (void *)0x55fb50, draw_attached);
     redirect_call((BYTE *)0x477fca, (void *)0x55fb50, draw_attached);
+    static const BYTE fade_code[] = { 0xe8, 0x37, 0xd6, 0x19, 0x00, 0x8b, 0x4e, 0x20, 0xc1, 0xe0, 0x08 };
+    if (settings.exe_known && write_jump((BYTE *)0x43e0f4, fade_code, sizeof fade_code, 0xe8, book_particle_decay)) {
+        static const DWORD spawn_calls[] = { 0x43d7d7, 0x43d9af, 0x43db3b, 0x43dccf };
+        for (UINT i = 0; i < sizeof spawn_calls / sizeof *spawn_calls; i++)
+            redirect_call((BYTE *)spawn_calls[i], (void *)0x55c430, book_particle_spawn);
+    }
     char v[8];
     settings_get("look", "0", v, sizeof v);
     level = settings.tests && atoi(v) ? 4 : 0;
@@ -427,6 +463,33 @@ static int moving_bark(IDirect3DDevice8 *dev, UINT64 raw)
     return raw == 0x744855ebde27c1b5ULL && hd_hidden(raw) && SUCCEEDED(IDirect3DDevice8_GetTransform(dev, D3DTS_WORLD, &w)) && (w._41 || w._42 || w._43);
 }
 
+static void planet_door_shadow(IDirect3DDevice8 *dev, UINT64 texture, D3DPRIMITIVETYPE type, UINT start, UINT count, const float *world)
+{
+    unsigned leaf;
+    switch (texture) {
+    case 0xe1fc1e3339201341ULL: case 0xc05b7b07752e2187ULL:  // Zoo
+        leaf = 0; break;
+    case 0x4f1fc9d6ebc5020fULL:  // City
+        leaf = 1; break;
+    case 0x59ffbd1fa97b1129ULL: case 0x6a7d18c6d6b9d54dULL:  // West
+        leaf = 2; break;
+    case 0x37cabb0ab59957ddULL: case 0x8b318a5da279eed3ULL:  // Tazland
+        leaf = 3; break;
+    default:
+        return;
+    }
+    UINT n = type == D3DPT_TRIANGLESTRIP ? count + 2 : type == D3DPT_TRIANGLELIST ? count * 3 : 0;
+    IDirect3DVertexBuffer8 *vb = NULL;
+    UINT stride;
+    if (!n || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return;
+    BYTE *vertices;
+    if (stride == 36 && SUCCEEDED(IDirect3DVertexBuffer8_Lock(vb, start * stride, n * stride, &vertices, D3DLOCK_READONLY))) {
+        hd_door_shadow(leaf, type, count, n, vertices, world);
+        IDirect3DVertexBuffer8_Unlock(vb);
+    }
+    IDirect3DVertexBuffer8_Release(vb);
+}
+
 // A placed object the look replaced: only its draws go, the same texture elsewhere stays.
 static int swapped_object(IDirect3DDevice8 *dev, UINT64 raw)
 {
@@ -561,6 +624,7 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     IDirect3DDevice8_GetTransform(dev, D3DTS_WORLD, (D3DMATRIX *)w);
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 4; j++) rows[i][j] = w[j][i];
+    if (loaded_scene == PLANET_LOOK && hd_live_door_shadows()) planet_door_shadow(dev, raw, type, start, count, rows[0]);
     if (attached) {
         quick_restore(dev);
         float style[4];
