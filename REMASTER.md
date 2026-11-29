@@ -195,6 +195,18 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
 - Remaining art work: other flat or boxy buildings across the hubs and levels. Ground-level painted lawn/path joins and
   isolated green tufts painted on the Taz hub's lower cliffs are separate from the cliff-top lip treatment.
 
+## Step 9 reliability (2026-11-29)
+
+- Fixed the early Taz hub F5/F9 hang. The previous channel-table fix did not cover sound sample buffers owned by
+  records in the restored heap. Their resource callbacks now retain buffers needed by a save, clean up newer samples
+  before loading, and release retained buffers when the save is replaced or invalidated.
+- Verified: 94 successful loads across Taz hub, city hub and Looney Lagoon, including the early-save/spin/F11 sequence
+  that hung after two loads on the previous DLL. Save replacement, level changes and two display resets passed;
+  invalid saves were refused. Captured audio remained active after loading. No crash or assert in the logs.
+- Built without warnings and visually checked in the private `tazedge` copy. Installed the verified DLL into
+  `~/Games/taz-agents/play`; backup: `~/Games/taz-agents/play-backup-2026-11-29-quicksave`.
+  Evidence: `extracted/look/reports/step9/quicksave/notes.md` and `final-after.jpg`. Tested under Proton only.
+
 ## How the pieces fit
 
 1. `taz-hd\world` trigger records the level (`capture.c`).
@@ -278,11 +290,8 @@ regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender
 
 ## Known problems
 
-- Taz hub quickload (2026-11-29): saving shortly after arrival, spinning, then repeating F11 and F9 can hang in the game's
-  sound-buffer Release loop at `0x57adee`, with the sound record in the restored heap. Reproduced with the previously
-  installed DLL as well as the polish build, so it predates this batch. Ten loads after a later save were clean on the old
-  DLL. The earlier fix preserves the global 40-channel table; this case still needs investigation. Evidence:
-  `extracted/look/reports/step8/tazedge/baseline-matched-gdb.txt`, `final-hang-gdb.txt`, and the matching logs.
+- Taz hub early quickload hang fixed 2026-11-29: sample buffers now survive as long as the snapshot needs them.
+  See Step 9 and `extracted/look/reports/step9/quicksave/notes.md` for the reproduction and verification.
 - Fixed 2026-11-25 (`extracted/look/reports/step7/fixes/`): rules pages lost their HD and Remaster art after a resolution change (textures that
   survive a Reset now keep their replacements), and the map's Video preview now gets the Remaster pass. Not checked: the preview without MSAA, in
   maps other than Ghost Town's, or through a resolution change while it plays (it should fall back to HD).

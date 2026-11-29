@@ -18,7 +18,8 @@
 
 // Kept as they are now on quickload: the frame clock (or the first frame would cover the time since the
 // save), the game's critical sections (their owners and wait handles belong to the present), and the
-// sound channels: a saved one can point at a DirectSound buffer the game has since released.
+// sound channels: a saved one can point at a DirectSound playback buffer the game has since released.
+// Sample buffers owned by the heap are retained separately below.
 #define SOUND_CHANNELS 0x750040
 #define CHANNEL_SIZE 0x54
 #define CHANNEL_COUNT 40
@@ -34,6 +35,83 @@ static void (WINAPI *real_InitializeCriticalSection)(CRITICAL_SECTION *);
 static BYTE *saved_heap, *saved_globals, *saved_heap_base;
 static DWORD saved_heap_size, saved_textures;
 static int saved_scene = -1;
+
+// A sound sample (0x34 bytes in bInitHeap, DirectSound buffer at +0x30) is separate from its
+// playback channels. Temporary voices can free a sample after F5. Keep its buffer until that
+// snapshot expires, and hand it back to the restored sample on F9. An extra COM reference alone
+// would not work: the game's destructor calls Release repeatedly until the count reaches zero.
+#define MAX_SAMPLES 4096
+#define SAMPLE_CREATE_SLOT ((void **)0x65590c)
+#define SAMPLE_FREE_SLOT ((void **)0x655938)
+static struct sample { BYTE *at; IUnknown *buffer; int live, saved; } samples[MAX_SAMPLES];
+static CRITICAL_SECTION sample_lock;
+static BYTE *(__cdecl *real_sample_create)(DWORD, DWORD, DWORD);
+static void (__cdecl *real_sample_free)(BYTE *);
+static int sample_tracking, sample_overflow, sample_snapshot;
+
+static BYTE *__cdecl sample_create(DWORD a, DWORD b, DWORD c)
+{
+    EnterCriticalSection(&sample_lock);
+    BYTE *p = real_sample_create(a, b, c);
+    if (p && *(IUnknown **)(p + 0x30)) {
+        int i;
+        for (i = 0; i < MAX_SAMPLES && samples[i].at; i++);
+        if (i < MAX_SAMPLES) samples[i] = (struct sample){ p, *(IUnknown **)(p + 0x30), 1, 0 };
+        else sample_overflow = 1; // refuse snapshots if we cannot account for every external buffer
+    }
+    LeaveCriticalSection(&sample_lock);
+    return p;
+}
+
+static void __cdecl sample_free(BYTE *p)
+{
+    EnterCriticalSection(&sample_lock);
+    for (int i = 0; i < MAX_SAMPLES; i++) {
+        struct sample *s = &samples[i];
+        if (s->at != p || !s->live || s->buffer != *(IUnknown **)(p + 0x30)) continue;
+        if (s->saved) {
+            s->live = 0;
+            *(IUnknown **)(p + 0x30) = NULL; // its channel cleanup and bFree still run; only buffer destruction waits
+        } else memset(s, 0, sizeof *s);
+        break;
+    }
+    real_sample_free(p);
+    LeaveCriticalSection(&sample_lock);
+}
+
+static void samples_forget(void)
+{
+    if (!sample_tracking) return;
+    EnterCriticalSection(&sample_lock);
+    int released = 0;
+    for (int i = 0; i < MAX_SAMPLES; i++) {
+        struct sample *s = &samples[i];
+        if (!s->at) continue;
+        s->saved = 0;
+        if (!s->live) {
+            s->buffer->lpVtbl->Release(s->buffer);
+            memset(s, 0, sizeof *s);
+            released++;
+        }
+    }
+    sample_snapshot = 0;
+    LeaveCriticalSection(&sample_lock);
+    if (settings.tests && released) log_line("quicksave: released %d retained sound samples", released);
+}
+
+// Called under sample_lock, before suspending threads: stopping/releasing DirectSound buffers can
+// need its worker threads. Samples created after F5 lose their owners when the heap is restored.
+static int samples_before_load(void)
+{
+    int dropped = 0;
+    for (int i = 0; i < MAX_SAMPLES; i++) {
+        if (samples[i].at && samples[i].live && !samples[i].saved) {
+            sample_free(samples[i].at);
+            dropped++;
+        }
+    }
+    return dropped;
+}
 
 static void WINAPI hook_InitializeCriticalSection(CRITICAL_SECTION *cs)
 {
@@ -63,6 +141,7 @@ static int threads(HANDLE *out, int max, int suspend)
 
 static void copy_all(int load)
 {
+    EnterCriticalSection(&sample_lock); // no sample callback may be half-finished when the heap is copied
     HANDLE held[64];
     int n = threads(held, 64, 1);
     if (load) {
@@ -79,7 +158,21 @@ static void copy_all(int load)
         memcpy(saved_heap, HEAP_BASE, saved_heap_size);
         memcpy(saved_globals, GLOBALS, GLOBALS_SIZE);
     }
+    int count = 0;
+    for (int i = 0; i < MAX_SAMPLES; i++) {
+        struct sample *s = &samples[i];
+        if (load) {
+            count += s->saved && !s->live;
+            if (s->saved) s->live = 1;
+        } else {
+            s->saved = s->live;
+            count += s->saved;
+        }
+    }
+    if (!load) sample_snapshot = 1;
     threads(held, n, 0);
+    LeaveCriticalSection(&sample_lock);
+    if (settings.tests) log_line("quicksave: %s %d sound samples", load ? "revived" : "saved", count);
 }
 
 // A cutscene (level intro or outro) is on screen: one of the game's four cutscene slots is past loading.
@@ -98,6 +191,11 @@ static void quicksave(void)
 {
     if (SCENE <= 1) { overlay_toast("Quicksave works in levels only"); return; }
     if (cutscene_playing()) { overlay_toast("No quicksave during a cutscene"); return; }
+    if (!sample_tracking || sample_overflow) {
+        log_line("quicksave refused: sound sample tracking unavailable");
+        overlay_toast("Quicksave unavailable in this session");
+        return;
+    }
     if (!saved_heap || saved_heap_base != HEAP_BASE || saved_heap_size != HEAP_SIZE) {
         if (saved_heap) VirtualFree(saved_heap, 0, MEM_RELEASE);
         saved_heap = VirtualAlloc(NULL, HEAP_SIZE + GLOBALS_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -110,6 +208,7 @@ static void quicksave(void)
         saved_heap_base = HEAP_BASE;
         saved_heap_size = HEAP_SIZE;
     }
+    samples_forget();
     DWORD t = GetTickCount();
     copy_all(0);
     saved_scene = SCENE;
@@ -136,11 +235,22 @@ static void quickload(void)
         log_line("quickload refused: scene %d (saved %d), textures %lu (saved %lu)", SCENE, saved_scene, textures_changed, saved_textures);
         overlay_toast(SCENE == saved_scene ? "Quicksave lost: the level moved on since" : "Quicksave lost: level or display changed since");
         saved_scene = -1; // that level or display is gone; its quicksave can't come back
+        samples_forget();
         return;
     }
+    if (!sample_tracking || sample_overflow) {
+        samples_forget();
+        saved_scene = -1;
+        overlay_toast("Quicksave lost: sound resources changed");
+        return;
+    }
+    EnterCriticalSection(&sample_lock);
     stop_newer_sounds();
+    int dropped = samples_before_load();
     DWORD t = GetTickCount();
     copy_all(1);
+    LeaveCriticalSection(&sample_lock);
+    if (settings.tests && dropped) log_line("quicksave: discarded %d newer sound samples", dropped);
     controls_quickloaded();
     log_line("quickload: scene %d in %lu ms", saved_scene, GetTickCount() - t);
     overlay_toast("Quickloaded");
@@ -148,6 +258,7 @@ static void quickload(void)
 
 static void frame(void)
 {
+    if (sample_snapshot && (SCENE != saved_scene || textures_changed != saved_textures)) samples_forget();
     int save = key_pressed(VK_F5), load = key_pressed(VK_F9);
     if (save) quicksave();
     else if (load) quickload();
@@ -157,6 +268,15 @@ static void frame(void)
 
 void quicksave_patch(void)
 {
+    if (!settings.exe_known) return;
+    if (*SAMPLE_CREATE_SLOT != (void *)0x57abb0 || *SAMPLE_FREE_SLOT != (void *)0x57add0) {
+        log_line("quicksave: unexpected sound callbacks, F5/F9 disabled");
+        return;
+    }
+    InitializeCriticalSection(&sample_lock);
+    patch(SAMPLE_CREATE_SLOT, sample_create, (void **)&real_sample_create);
+    patch(SAMPLE_FREE_SLOT, sample_free, (void **)&real_sample_free);
+    sample_tracking = 1;
     if (!redirect_call(FRAME_CALL, GAME_FRAME, frame)) {
         log_line("quicksave: unexpected code at %p, F5/F9 disabled", FRAME_CALL);
         return;
