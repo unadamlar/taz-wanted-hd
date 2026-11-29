@@ -101,8 +101,10 @@ CITY_GLOW = [  # texture pattern, strength, brightness range that glows (None = 
     ("cityhub/textures/chubdept01", 0.5, None), ("cityhub/textures/glass01", 0.3, None), ("cityhub/textures/market0*", 0.4, None),
     ("cityhub/textures/chubsamshop01.gif", 0.55, None), ("cityhub/textures/chubsafe0[6-9]", 0.55, None),  # the supermarket: signs, windows, giant cart
     ("cityhub/textures/deptlight*", 0.55, (0.55, 0.8)),   # big flat shop doors: a full glow reads as a white wall
+    ("cityhub/textures/wineon*", 0.5, (0.4, 0.75)),       # glass doors, caught by the neon rule below: at its strength they were white arches
+    ("cityhub/textures/showlights", 1.5, (0.7, 0.95)),    # a canopy's ceiling of bulbs: the bulbs glow, the panel between them only faintly
     ("cityhub/textures/*neon*", 2.2, None), ("cityhub/textures/*light*", 2.4, (0.45, 0.7)), ("cityhub/textures/*bulb*", 2.6, (0.4, 0.65)),
-    ("cityhub/textures/wineon*", 2.0, None), ("cityhub/textures/winstar*", 0.45, (0.3, 0.6)),  # a whole yellow door: more burns it to cream
+    ("cityhub/textures/winstar*", 0.45, (0.3, 0.6)),  # a whole yellow door: more burns it to cream
     ("cityhub/textures/*window*", 0.9, (0.45, 0.75)),
     ("cityhub/textures/chblock*", 2.4, (-0.25, 0.6)), ("cityhub/textures/signtaxi*", 1.2, (0.5, 0.75)), ("cityhub/textures/*tv*.gif", 1.1, None),
     ("cityhub/textures/gladiatoons.gif", 1.1, None), ("cityhub/textures/marvinwash.gif", 1.1, None),
