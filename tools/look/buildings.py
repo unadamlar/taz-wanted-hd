@@ -37,7 +37,7 @@ class Mesh:
         """A colour nudged in brightness, so repeated stones and slates are not one flat tone."""
         return np.clip(np.asarray(colour, np.float32) * (1 + self.rng.uniform(-spread, spread)), 0, 1)
 
-    def loft(self, mat, rings, colour, smooth=False, caps=(True, True), closed=True, uv_scale=900.0):
+    def loft(self, mat, rings, colour, smooth=False, caps=(True, True), closed=True, uv_scale=900.0, inside=False):
         """Skins a stack of rings (k, m, 3) with quads. Faces point away from the stack's axis. `smooth` rounds the
         shading around each ring (columns, cones); along the stack it stays faceted."""
         r = np.asarray(rings, np.float64)
@@ -54,7 +54,7 @@ class Mesh:
             ln = np.linalg.norm(fn, axis=1, keepdims=True)
             fn = fn / np.where(ln > 1e-9, ln, 1)
             out = (a + b + c_ + d) / 4 - (axis[i] + axis[i + 1]) / 2
-            fn[(fn * out).sum(1) < 0] *= -1
+            fn[((fn * out).sum(1) < 0) != inside] *= -1
             if smooth:
                 vn = np.zeros((m, 3))
                 np.add.at(vn, j, fn)
@@ -135,12 +135,55 @@ class Mesh:
         rings = []
         for y, cx, cz, hx, hz in levels:
             b = min(bevel, 0.45 * hx, 0.45 * hz)
-            if b > 0:
+            if bevel > 0:
                 rings.append([(cx - hx, y, cz - hz + b), (cx - hx + b, y, cz - hz), (cx + hx - b, y, cz - hz), (cx + hx, y, cz - hz + b),
                               (cx + hx, y, cz + hz - b), (cx + hx - b, y, cz + hz), (cx - hx + b, y, cz + hz), (cx - hx, y, cz + hz - b)])
             else:
                 rings.append([(cx - hx, y, cz - hz), (cx + hx, y, cz - hz), (cx + hx, y, cz + hz), (cx - hx, y, cz + hz)])
         self.loft(mat, np.array(rings), colour, **kw)
+
+    def quad(self, mat, pts, colour, towards):
+        """A flat four-sided face whose front looks along `towards`."""
+        p = np.asarray(pts, float)
+        nn = np.cross(p[1] - p[0], p[2] - p[0])
+        if np.linalg.norm(nn) < 1e-9:
+            nn = np.cross(p[2] - p[0], p[3] - p[0])
+        nn /= np.linalg.norm(nn)
+        if nn @ np.asarray(towards, float) < 0:
+            nn = -nn
+        self.tris(mat, [p[0], p[1], p[2], p[0], p[2], p[3]], np.broadcast_to(nn, (6, 3)), colour)
+
+    def crown(self, mat, centre, r_in, r_out, y0, y1, count, colour, fill=0.55, flare=0.0, cap=None):
+        """Merlons round a tower top: `count` blocks, each `fill` of its share of the circle, leaning out by `flare`."""
+        for i in range(count):
+            a0 = (i + 0.5 - fill / 2) * 2 * math.pi / count
+            arc = a0 + np.linspace(0, fill * 2 * math.pi / count, 5)
+            rings = []
+            for y, grow in ((y0, 0.0), (y1, flare)):
+                pts = [(centre[0] + (r_out + grow) * math.cos(t), y, centre[1] + (r_out + grow) * math.sin(t)) for t in arc]
+                pts += [(centre[0] + (r_in + grow) * math.cos(t), y, centre[1] + (r_in + grow) * math.sin(t)) for t in arc[::-1]]
+                rings.append(pts)
+            if cap:  # a weathered cap stone, a little wider
+                top = np.array(rings[1])
+                mid = top.mean(0)
+                rings.append((top - mid) * 1.06 + mid + (0, 4, 0))
+                rings.append((top - mid) * 1.06 + mid + (0, cap * 0.6, 0))
+                rings.append((top - mid) * 0.8 + mid + (0, cap, 0))
+            self.loft(mat, np.array(rings), self.tone(colour, 0.04))
+
+    def arch(self, mat, w, h, stone, fill=None, proud=26.0, band=36.0, deep=40.0, sill=True, n=9):
+        """A stone-framed round-headed opening in the current frame's x-y plane, foot at the origin, facing +z.
+        `fill` colours a panel just in front of the wall; None leaves the opening empty."""
+        pts = arch_points(w, h - w, w, n)
+        inner = [np.array([x, v, 0.0]) for x, v in pts]
+        outer = [np.array([x * (1 + band / w), v + (band if 0 < k < len(pts) - 1 else 0), 0.0]) for k, (x, v) in enumerate(pts)]
+        for k in range(len(pts) - 1):
+            q = [inner[k], inner[k + 1], outer[k + 1], outer[k]]
+            self.loft(mat, np.array([[p - (0, 0, deep) for p in q], [p + (0, 0, proud) for p in q]]), self.tone(stone, 0.06))
+        if fill is not None:
+            self.loft("prop", np.array([[p - (0, 0, 10) for p in inner], [p + (0, 0, 4) for p in inner]]), fill, caps=(False, True))
+        if sill:
+            self.box(mat, (-w - band - 14, -30, -deep), (w + band + 14, 0, proud + 16), stone, bevel=8)
 
     def round(self, mat, centre, profile, colour, sides=24, squash=1.0, start=0.0, **kw):
         """Revolves (radius, y) pairs about the vertical through centre (x, z)."""
@@ -503,7 +546,154 @@ def kennel(cfg):
     return M.done()
 
 
-BUILDERS = {"watchtower": watchtower, "kennel": kennel}
+def castle(cfg):
+    """The aquarium's sandcastle gatehouse: leaning rose walls on a wet base, round corner turrets, a stone gate arch and
+    tunnel between the gate cheeks, a corbelled battlement and a round keep with its own crown. The game's flag, pole,
+    banner, chains and chain holes stay."""
+    M = Mesh(23)
+    rose, pale, wet, lilac, cap, navy = srgb("#cf5577"), srgb("#e48aa2"), srgb("#a04460"), srgb("#cfcbe6"), srgb("#aaa4cf"), srgb("#10143a")
+    Y0, Y1, Y2, Y3 = -3895.0, -3075.0, -2880.0, -2665.0   # ledge, roof terrace, crenel sill, merlon tops
+    FLOOR = -4295.0
+    FACES = (((0, 0, 1), (1, 0, 0)), ((1, 0, 0), (0, 0, -1)), ((0, 0, -1), (-1, 0, 0)), ((-1, 0, 0), (0, 0, 1)))  # outward, along
+
+    def half(y):  # the upper walls lean out as they rise
+        return 912.5 + (y - Y0) * 70.0 / (Y1 - Y0)
+
+    def W(face, a, y, d=0.0):
+        o, al = (np.array(v, float) for v in FACES[face])
+        return o * (half(y) + d) + al * a + np.array([0.0, y, 0.0])
+
+    def wall_frame(face, a, y):
+        """A frame lying on a leaning wall: x along it, y up it, z out of it."""
+        o, al = (np.array(v, float) for v in FACES[face])
+        t = 70.0 / (Y1 - Y0)
+        c, sn = 1 / math.hypot(t, 1), t / math.hypot(t, 1)
+        return W(face, a, y), al, o * sn + np.array([0, c, 0]), o * c - np.array([0, sn, 0])
+
+    with M.at((-1717.5, 0.0, 8587.5), (1, 0, 0), (0, 1, 0), (0, 0, -1)):
+        # wet lower block with a battered skirt at the waterline
+        M.frustum("d_stone", [(-5050, 0, 0, 1075, 1075), (-4600, 0, 0, 1075, 1075), (-4400, 0, 0, 990, 990), (FLOOR - 4, 0, 0, 990, 990)], wet, caps=(False, False))
+        for face in (1, 2, 3):  # the front stays open above the bridge: the gate's cheeks and tunnel stand there
+            o, al = (np.array(v, float) for v in FACES[face])
+            M.quad("d_stone", [o * 990 + al * a_ + (0, y_, 0) for a_, y_ in ((-990, FLOOR - 4), (990, FLOOR - 4), (990, Y0 - 30), (-990, Y0 - 30))], wet, o)
+        for face in (1, 2, 3):  # stone water table along the ledge
+            o, al = (np.array(v, float) for v in FACES[face])
+            M.beam("d_stone", o * 968 - al * 1010 + (0, Y0 - 14, 0), o * 968 + al * 1010 + (0, Y0 - 14, 0), (78, 70), lilac, bevel=18)
+        # upper walls
+        gate_w, spring, rise = 400.0, -3610.0, 400.0
+        gx = -7.5   # the gate's centre line
+        for face in (1, 2, 3):
+            M.quad("d_stone", [W(face, -half(Y0), Y0), W(face, half(Y0), Y0), W(face, half(Y1), Y1), W(face, -half(Y1), Y1)], rose, FACES[face][0])
+        pts = [(gx + x, Y0 + v) for x, v in arch_points(gate_w, spring - Y0, rise, 13)]
+        M.quad("d_stone", [W(0, -half(Y0), Y0), W(0, gx - gate_w, Y0), W(0, gx - gate_w, Y1), W(0, -half(Y1), Y1)], rose, (0, 0, 1))
+        M.quad("d_stone", [W(0, gx + gate_w, Y0), W(0, half(Y0), Y0), W(0, half(Y1), Y1), W(0, gx + gate_w, Y1)], rose, (0, 0, 1))
+        for (xa, ya), (xb, yb) in zip(pts[1:-2], pts[2:-1]):
+            M.quad("d_stone", [W(0, xa, ya), W(0, xb, yb), W(0, xb, Y1), W(0, xa, Y1)], rose, (0, 0, 1))
+        M.quad("d_stone", [(-half(Y1), Y1, -half(Y1)), (half(Y1), Y1, -half(Y1)), (half(Y1), Y1, half(Y1)), (-half(Y1), Y1, half(Y1))], lilac * 0.92, (0, 1, 0))
+
+        # gate: cheeks either side, a deep stone arch between them, and the tunnel narrowing to the dark door
+        for x0, x1 in ((-1012.5, gx - gate_w - 8), (gx + gate_w + 8, 1017.5)):
+            M.box("d_stone", (x0, FLOOR - 60, 600), (x1, Y0 - 34, 1018), lilac, bevel=10)
+            M.box("d_stone", (x0 - 16, Y0 - 44, 590), (x1 + (16 if x1 > 0 else 0) - (0 if x1 > 0 else 0), Y0, 1034), cap, bevel=16)
+            M.box("d_stone", (x0 - 10, FLOOR - 60, 1000), (x1, FLOOR + 70, 1030), cap, bevel=12)
+        ring_f = [(gx + x, FLOOR + v) for x, v in arch_points(gate_w, spring - FLOOR, rise, 13)]
+        ring_b = [(gx + 0.0 + x, FLOOR + v) for x, v in arch_points(262.5, 518.0, 262.5, 13)]
+        zf, zb, zd = 1012.0, -322.5, -372.5
+        dusk = rose * 0.5
+        M.loft("d_stone", np.array([[(x, y, zf) for x, y in ring_f], [(x, y, 600.0) for x, y in ring_f]]), lilac * 0.85, caps=(False, False), inside=True, closed=False)
+        M.loft("d_stone", np.array([[(x, y, 600.0) for x, y in ring_f], [(x, y, zb) for x, y in ring_b]]), dusk, caps=(False, False), inside=True, closed=False)
+        M.loft("d_stone", np.array([[(x, y, zb) for x, y in ring_b], [(x, y, zd) for x, y in ring_b]]), lilac * 0.6, caps=(False, False), inside=True, closed=False)
+        M.tris("prop", [q for k in range(1, len(ring_b) - 1) for q in ((ring_b[0][0], ring_b[0][1], zd), (ring_b[k][0], ring_b[k][1], zd), (ring_b[k + 1][0], ring_b[k + 1][1], zd))],
+               np.broadcast_to((0.0, 0.0, 1.0), (3 * (len(ring_b) - 2), 3)), navy)
+        M.quad("d_stone", [(gx - gate_w - 8, FLOOR + 1, 1034), (gx + gate_w + 8, FLOOR + 1, 1034), (gx + gate_w + 8, FLOOR + 1, 600), (gx - gate_w - 8, FLOOR + 1, 600)], lilac * 0.8, (0, 1, 0))
+        M.quad("d_stone", [(gx - gate_w - 8, FLOOR + 1, 600), (gx + gate_w + 8, FLOOR + 1, 600), (gx + 270, FLOOR + 1, zd), (gx - 270, FLOOR + 1, zd)], lilac * 0.8, (0, 1, 0))
+        n_v = len(ring_f) - 1
+        for k in range(n_v):  # voussoirs of the gate arch, above the cheeks
+            (xa, ya), (xb, yb) = ring_f[k], ring_f[k + 1]
+            if max(ya, yb) <= Y0 - 30:
+                continue
+            ya, yb = max(ya, Y0 - 40), max(yb, Y0 - 40)
+            def out(x, y):
+                d = np.array([x - gx, max(y - spring, 0.0)])
+                d = d / max(np.linalg.norm(d), 1e-9) if y > spring else np.array([np.sign(x - gx), 0.0])
+                return x + d[0] * 96, y + d[1] * 96
+            (xc, yc), (xd, yd) = out(xb, yb), out(xa, ya)
+            key = 30 if k == n_v // 2 else 0
+            M.loft("d_stone", np.array([[(xa, ya, 880), (xb, yb, 880), (xc, yc, 880), (xd, yd, 880)],
+                                        [(xa, ya, 1020 + key), (xb, yb, 1020 + key), (xc, yc, 1020 + key), (xd, yd, 1020 + key)]]), M.tone(lilac if k % 2 else cap, 0.04))
+
+        # corner turrets, banded, rising through the battlement to their own small crowns
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                c = (sx * 985.0, sz * 985.0)
+                M.round("d_stone", c, [(210, -4700), (210, -4470), (172, -4330), (172, Y2 - 60), (215, Y2 + 60), (215, Y3 - 40)], pale, sides=20, caps=(False, False))
+                for y in (-3560, -3180):
+                    M.round("d_stone", c, [(176, y - 34), (192, y - 22), (192, y + 22), (176, y + 34)], lilac, sides=20, caps=(False, False))
+                M.round("d_stone", c, [(215, Y3 - 44), (238, Y3 - 30), (238, Y3 + 10), (150, Y3 + 10)], lilac, sides=20, caps=(False, False))
+                M.round("d_stone", c, [(150, Y3 - 60), (4, Y3 - 60)], lilac * 0.9, sides=20, caps=(False, False))
+                M.crown("d_stone", c, 150, 238, Y3 + 6, Y3 + 150, 7, lilac, flare=14, cap=30)
+
+        # battlement: corbels carrying a stone walk, then leaning merlons with cap stones
+        for face in range(4):
+            o, al = (np.array(v, float) for v in FACES[face])
+            n_c = 11
+            for i in range(n_c):
+                a = (i + 0.5) / n_c * 2 - 1
+                p0 = al * a * 800 + (0, 0, 0)
+                prof = [(Y1 - 150, 6), (Y1 - 96, 60), (Y1 - 40, 132), (Y1 + 20, 150)]
+                M.loft("d_stone", np.array([[o * (half(y) - 14) + p0 + al * w_ + (0, y, 0) for w_ in (-44, 44)] + [o * (half(y) + d) + p0 + al * w_ + (0, y, 0) for w_ in (44, -44)] for y, d in prof]),
+                       M.tone(lilac, 0.05))
+            M.beam("d_stone", o * 1040 - al * 1150 + (0, (Y1 + Y2) / 2 + 4, 0), o * 1040 + al * 1150 + (0, (Y1 + Y2) / 2 + 4, 0), (224, Y2 - Y1 - 16), lilac, bevel=20)
+            for a0, a1 in ((-452, -148), (148, 452)):
+                mid, hw_ = (a0 + a1) / 2, (a1 - a0) / 2
+                lv = []
+                for y, grow, shrink in ((Y2 - 6, 0, 0), (Y3, 65, 0), (Y3 + 6, 78, -12), (Y3 + 30, 78, -12), (Y3 + 62, 60, 26)):
+                    cen = o * (1033.5 + grow) + al * mid
+                    hx, hz = (hw_ - shrink, 103.5 - shrink) if face % 2 == 0 else (103.5 - shrink, hw_ - shrink)
+                    lv.append((y, cen[0], cen[2], hx, hz))
+                M.frustum("d_stone", lv[:2], M.tone(lilac, 0.04), bevel=14)
+                M.frustum("d_stone", lv[2:], cap, bevel=14)
+
+        # chain holes: stone frames round the game's dark squares
+        for a in (-702.5, 722.5):
+            with M.at(*wall_frame(0, a, -3388.0)):
+                for lo, hi in (((-160, -150, 0), (-122, 150, 40)), ((122, -150, 0), (160, 150, 40)), ((-160, 118, 0), (160, 156, 44)), ((-170, -160, 0), (170, -118, 52))):
+                    M.box("d_stone", lo, hi, M.tone(lilac, 0.05), bevel=9)
+        # arrow slits on the sides and back
+        for face, spots in ((1, (-430, 430)), (3, (-430, 430)), (2, (-520, 0, 520))):
+            for a in spots:
+                with M.at(*wall_frame(face, a, -3640.0)):
+                    M.arch("d_stone", 36, 300, lilac, fill=navy, proud=22, band=30)
+
+        # the keep: round, tapering, with a stone base ring, a belt, a tall window and a corbelled crown
+        K = (-7.5, 27.5)
+        M.round("d_stone", K, [(590, Y1 - 10), (418, -2215)], rose, sides=32, caps=(False, False))
+        M.round("d_stone", K, [(628, Y1 - 6), (628, Y1 + 44), (596, Y1 + 90)], lilac, sides=32, caps=(False, False))
+        M.round("d_stone", K, [(516, -2700), (526, -2684), (518, -2640), (504, -2626)], lilac, sides=32, caps=(False, False))
+        t = (590 - 418) / (Y1 + 2215.0)
+        c, sn = 1 / math.hypot(t, 1), t / math.hypot(t, 1)
+        r0 = 590 + t * (Y1 - -2990)
+        with M.at((K[0], -2990, K[1] + r0 + 2), (1, 0, 0), (0, c, -sn), (0, sn, c)):
+            M.arch("d_stone", 70, 420, lilac, fill=navy, proud=30, band=40)
+        for ang in (math.radians(160), math.radians(20), math.radians(-90)):  # slits round the back
+            ca, sa = math.cos(ang), math.sin(ang)
+            r1 = 590 + t * (Y1 - -2900)
+            with M.at((K[0] + ca * (r1 + 2), -2900, K[1] + sa * (r1 + 2)), (-sa, 0, ca), (-ca * sn, c, -sa * sn), (ca * c, sn, sa * c)):
+                M.arch("d_stone", 30, 240, lilac, fill=navy, proud=20, band=26)
+        M.round("d_stone", K, [(418, -2235), (452, -2205), (560, -2060), (640, -1995), (640, -1960)], lilac, sides=32, caps=(False, False))
+        for i in range(16):  # small corbels under the crown
+            a = (i + 0.5) * 2 * math.pi / 16
+            ca, sa = math.cos(a), math.sin(a)
+            with M.at((K[0] + ca * 480, -2150, K[1] + sa * 480), (-sa, 0, ca), (0, 1, 0), (ca, 0, sa)):
+                M.loft("d_stone", np.array([[(-30, 0, -40), (30, 0, -40), (30, 0, 10), (-30, 0, 10)], [(-30, 90, -40), (30, 90, -40), (30, 90, 92), (-30, 90, 92)],
+                                            [(-30, 150, -40), (30, 150, -40), (30, 150, 150), (-30, 150, 150)]]), M.tone(cap, 0.05))
+        M.round("d_stone", K, [(640, -1960), (640, -1790), (486, -1790), (486, -1960)], lilac, sides=32, caps=(False, False))
+        M.round("d_stone", K, [(486, -1962), (4, -1962)], lilac * 0.9, sides=32, caps=(False, False))
+        M.crown("d_stone", K, 486, 640, -1794, -1580, 8, lilac, flare=22, cap=44)
+    return M.done()
+
+
+BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle}
 
 
 def build(cfg):

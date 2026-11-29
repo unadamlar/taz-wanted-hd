@@ -1027,6 +1027,18 @@ if "buildings" in LEVEL:  # modelled buildings; the game's own are hidden throug
     for b_name, b_parts in buildings.build(LEVEL["buildings"]).items():
         for b_mat, b_geo in b_parts.items():
             place_static("%s_%s" % (b_name, b_mat), *b_geo, MAT_ID[b_mat])
+    for b_label, b_boxes in LEVEL.get("rebuilt_keep", {}).items():  # a replaced texture's faces elsewhere stay, redrawn from the capture
+        b_p, b_uv = [], []
+        for b_c, b_u in game_faces(lambda b: b == b_label):
+            if any(all(lo[i] <= b_c.mean(0)[i] <= hi[i] for i in range(3)) for lo, hi in b_boxes):
+                for b_k in range(1, len(b_c) - 1):
+                    b_p += [b_c[0], b_c[b_k], b_c[b_k + 1]]
+                    b_uv += [b_u[0], b_u[b_k], b_u[b_k + 1]]
+        b_p = np.array(b_p)
+        b_n = np.repeat(np.cross(b_p[1::3] - b_p[::3], b_p[2::3] - b_p[::3]), 3, 0)
+        b_n /= np.maximum(np.linalg.norm(b_n, axis=1, keepdims=True), 1e-9)
+        b_uv = np.array(b_uv) * (1, -1) + (0, 1)
+        place_static("kept_" + b_label.rsplit("/", 1)[1], b_p, b_n, b_uv, np.ones_like(b_p), solid_mat(b_label, rough=0.8))
 
 # Things the game may move: models in their own space, drawn at the game's transform in place of its draws (hd_solid_draw).
 def paint_families(px):
