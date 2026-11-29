@@ -3,7 +3,7 @@
 // (or the next N frames, for a number N in it) into taz-hd\capture-NNN.bin, one file per frame.
 // A taz-hd\scene file holding a scene number (names at 0x646d9c; add "intro" to see a hub's intro again) sends
 // the game there, an empty taz-hd\costume file puts the level's costume on Taz, and taz-hd\complete wins
-// levels (below), for tests. Records: 'V' buffer (id, size, bytes) once per buffer, then 'D' draw
+// levels (below), for tests; taz-hd\pos moves player one. Records: 'V' buffer (id, size, bytes) once per buffer, then 'D' draw
 // (buffer id, type, start, count, stage-0 texture fingerprint, constants c0-c95).
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +52,18 @@ void capture_scene(void)
         void *taz = PLAYER;
         log_line("capture: %d levels marked won%s", marked, !marked && taz ? ", winning this one" : "");
         if (!marked && taz && SCENE >= 2) ((void(__cdecl *)(void *, int))0x4cd830)(taz, 0);
+    }
+    // taz-hd\pos "x y z": puts player one there (empty: only logs where he is).
+    f = fopen("taz-hd\\pos", "r");
+    if (f) {
+        float to[3], *p = PLAYER ? (float *)(PLAYER + 0xc0) : NULL;
+        int n = fscanf(f, "%f %f %f", &to[0], &to[1], &to[2]);
+        fclose(f);
+        DeleteFileA("taz-hd\\pos");
+        if (p && SCENE >= 2) {
+            log_line("capture: player at %.0f %.0f %.0f%s", p[0], p[1], p[2], n == 3 ? ", moved" : "");
+            if (n == 3) memcpy(p, to, sizeof to);
+        }
     }
     f = fopen("taz-hd\\scene", "r");
     if (!f) {
