@@ -193,6 +193,7 @@ static BYTE *crop(BYTE *px, UINT *w, UINT *h, const struct name_entry *n)
 
 // One split image's tiles come in a row, HD and Remaster alternating: each is decoded once.
 static struct { BYTE *px; UINT w, h; char path[MAX_PATH]; } whole[2];
+static DWORD whole_used;
 
 static BYTE *read_tile(const char *path, int own, UINT *w, UINT *h)
 {
@@ -201,6 +202,7 @@ static BYTE *read_tile(const char *path, int own, UINT *w, UINT *h)
         whole[own].px = image_read(path, &whole[own].w, &whole[own].h);
         strcpy(whole[own].path, whole[own].px ? path : "");
     }
+    whole_used = GetTickCount();
     size_t n = (size_t)whole[own].w * whole[own].h * 4;
     BYTE *px = whole[own].px ? malloc(n) : NULL;
     if (px) memcpy(px, whole[own].px, n), *w = whole[own].w, *h = whole[own].h;
@@ -219,7 +221,9 @@ static DWORD WINAPI worker(void *arg)
             if (j) *from = j->next;
             LeaveCriticalSection(&lock);
             if (!j) break;
-            if (!j->crop)
+            // Level textures are decoded between a screen's tiles: dropping the images at once made every tile
+            // decode them again (about 0.1 s each while the game waits).
+            if (!j->crop && GetTickCount() - whole_used > 1000)
                 for (int k = 0; k < 2; k++) free(whole[k].px), whole[k].px = NULL, whole[k].path[0] = 0;
 
             if (j->dump) {
@@ -285,19 +289,32 @@ static void queue(struct job *j)
     SetEvent(work);
 }
 
-// Writes bgra to path on the decode thread and frees it.
+static DWORD WINAPI write_png(void *arg)
+{
+    struct job *j = arg;
+    CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    if (!png_write(j->path, j->w[0], j->h[0], j->dump)) log_line("could not write %s", j->path);
+    CoUninitialize();
+    free(j->dump);
+    free(j);
+    return 0;
+}
+
+// Writes bgra to path and frees it. On its own thread: a full-size screenshot takes about 2 s, and a loading screen
+// whose tiles waited behind it on the decode thread drew the old art.
 void queue_png(const char *path, UINT w, UINT h, BYTE *bgra)
 {
     struct job *j = calloc(1, sizeof *j);
-    if (!j) {
-        free(bgra);
-        return;
+    HANDLE t = NULL;
+    if (j) {
+        snprintf(j->path, sizeof j->path, "%s", path);
+        j->dump = bgra;
+        j->w[0] = w;
+        j->h[0] = h;
+        t = CreateThread(NULL, 0, write_png, j, 0, NULL);
     }
-    snprintf(j->path, sizeof j->path, "%s", path);
-    j->dump = bgra;
-    j->w[0] = w;
-    j->h[0] = h;
-    queue(j);
+    if (t) CloseHandle(t);
+    else free(bgra), free(j);
 }
 
 static void queue_dump(UINT64 hash, const D3DSURFACE_DESC *d, const BYTE *bits, INT pitch)
