@@ -893,7 +893,9 @@ LEVELS["frontend"]["rules"] += [("frontend/textures/grass_new*", "ground"), ("fr
 # Reimagined 3D in place of flat cards: the safari's spiky star plants and zigzag roof fringes, city boss's red truss and mesh tube panels,
 # and the Disco Volcano's walkway edge with lit channels where the paint had see-through slots.
 LEVELS["safari"]["card_models"] = tuple(x for x in LEVELS["safari"]["card_models"] if "plantspike" not in x[0])
-LEVELS["safari"]["clusters"] = ((("safari/textures/plantspike*",), "spike"), (("safari/textures/safarifringe0[34]",), "fringe"))
+LEVELS["safari"]["hang_skirts"] = {"safari/textures/safarifringe03": ("safari/textures/pestsaf04", "9c20e0"),
+                                   "safari/textures/safarifringe04": ("safari/textures/pestsaf05", "448fda")}
+LEVELS["safari"]["clusters"] = ((("safari/textures/plantspike*",), "spike"), (("safari/textures/safarifringe0[34]",), "hang"))
 LEVELS["cityboss"]["card_models"] = (("cityboss/textures/cbfloodstand", "iron"),)
 LEVELS["cityboss"]["clusters"] = ((("cityboss/textures/metalballtubes*",), "grille"),)
 LEVELS["cityboss"]["card_paint"] = True  # panels and truss in the colours the game draws the cards in: deep blue, violet, gold

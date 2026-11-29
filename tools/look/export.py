@@ -1889,8 +1889,8 @@ if cfg["cards"] or cfg["soft"]:
         for d in ds:
             solids.setdefault((solid.key_of(d[4]), d[0]), pi)  # the same model can come in several paints
 
-CARD_UP_SHARE = {"spike": 1.01, "grille": 1.01, "lip": 0.5, "fringe": 0.5, "turf": 0.9}  # how much of a card may face up and still count
-PER_CARD = ("icicles", "grille", "lip", "fringe", "turf")  # kinds built card by card, not one model per cluster
+CARD_UP_SHARE = {"spike": 1.01, "grille": 1.01, "lip": 0.5, "fringe": 0.5, "hang": 0.5, "turf": 0.9}  # how much of a card may face up and still count
+PER_CARD = ("icicles", "grille", "lip", "fringe", "hang", "turf")  # kinds built card by card, not one model per cluster
 
 
 def rebuildable(kind, t):
@@ -1898,7 +1898,7 @@ def rebuildable(kind, t):
     du = t[1].reshape(-1, 2)
     if kind == "turf":  # a rim strip may show only the painted teeth's band
         return np.ptp(du[:, 1]) > 0.3
-    if kind in ("lip", "fringe"):
+    if kind in ("lip", "fringe", "hang"):
         return np.ptp(du[:, 1]) > 0.8
     if kind == "grille":
         lo, hi = du.min(0), du.max(0)
@@ -2001,7 +2001,7 @@ def rebuilt_geo(kind, T, labs, rng, c, lit):
                 continue
             P, N, C = geo
             Q = np.c_[u0 + P[:, 0] / size[0], v0 + P[:, 1] / size[1], P[:, 2]]
-        elif kind in ("fringe", "turf"):  # a zigzag skirt: its teeth from the paint's outline, its colour bands from the paint's edge
+        elif kind in ("fringe", "turf", "hang"):  # a zigzag skirt: its teeth from the paint's outline, its colour bands from the paint's edge
             v_ = solid.uv_axes(dp, du)[1]
             u0, u1, v0, v1 = fu[:, 0].min(), fu[:, 0].max(), fu[:, 1].min(), fu[:, 1].max()
             down = 1 if v_[1] < 0 else -1
@@ -2020,6 +2020,9 @@ def rebuilt_geo(kind, T, labs, rng, c, lit):
                 X = (xs - u0) * size[0]
                 X = X[0] + (X - X[0]) * 1.04 - 0.02 * (X[-1] - X[0])  # a little past both ends, so neighbours overlap
                 P, N, C = props3d.turf(X, env * 1.08, 0.18 * H, paint(c / lit) * 1.15, c * [0.38, 0.28, 0.18], rng, 0.045 * H)  # the sod darkens to soil underneath
+            elif kind == "hang":  # shaggy hanging moss draping over a plateau edge, bulging outward away from the plateau
+                top_pat, col_hex = next(v for p, v in LEVEL["hang_skirts"].items() if fnmatch.fnmatch(labs[0], p))
+                P, N, C = props3d.hang_moss(col_hex, (xs - u0) * size[0], depth, rng)
             else:
                 E = corners(np.c_[(xs - u0) * size[0], depth], 0.03 * depth.max())
                 tip = [float(E[i, 1] >= max(E[max(i - 1, 0), 1], E[min(i + 1, len(E) - 1), 1])) for i in range(len(E))]
@@ -2029,11 +2032,19 @@ def rebuilt_geo(kind, T, labs, rng, c, lit):
             top = v0 if down > 0 else v1
             Q = np.c_[u0 + P[:, 0] / size[0], top + down * P[:, 1] / size[1], P[:, 2]]
             N = N * [1, down, 1]
-            if kind == "turf":  # out of the card is away from the middle of the rim it is part of, not where its paint faces
-                (A, B, C_), e1, e2 = dp[0], du[0, 1] - du[0, 0], du[0, 2] - du[0, 0]
-                side = np.cross((B - A) * e2[1] - (C_ - A) * e1[1], (C_ - A) * e1[0] - (B - A) * e2[0]) / (e1[0] * e2[1] - e1[1] * e2[0])
+            if kind in ("turf", "hang"):  # out of the card is away from the middle of the rim/plateau it is part of
+                h_, v_ = solid.uv_axes(dp, du)
+                side = np.cross(h_, v_)
                 away = dp.reshape(-1, 3).mean(0) - rim_centre
-                flat = abs(side[1]) > 0.7 * np.linalg.norm(side)  # painted on the ground: the lip stands up
+                if kind == "hang":
+                    pts_ = hang_pts.get(top_pat)
+                    cen_ = dp.reshape(-1, 3).mean(0)
+                    near = pts_[np.abs(pts_ - cen_).max(1) < 350] if pts_ is not None and len(pts_) else ()
+                    if not len(near) and pts_ is not None and len(pts_):
+                        d2 = ((pts_ - cen_) ** 2).sum(1)
+                        near = pts_[np.argsort(d2)[:8]]
+                    away = cen_ - near.mean(0) if len(near) else side
+                flat = kind == "turf" and abs(side[1]) > 0.7 * np.linalg.norm(side)  # painted on the ground: the lip stands up
                 if (side[1] < 0) if flat else side[[0, 2]] @ away[[0, 2]] < 0:
                     Q[:, 2] *= -1
                     N = N * [1, 1, -1]
@@ -2103,6 +2114,18 @@ def cluster_geo(kind, T, labs, rng):
     tint = c if fam[0][1] < fam[0][0] or fam[0][2] > fam[0][1] else np.array((0.2, 0.58, 0.42)) * lit  # the white-and-green paint: an evergreen
     return props3d.pine(base, height, radius, tint, np.clip(lit * 1.05, 0, 1), rng)
 
+
+def _sample_faces(pat):
+    tris = [c[[0, i, i + 1]] for c, _ in game_faces(lambda l: fnmatch.fnmatch(l, pat)) for i in range(1, len(c) - 1)]
+    if not tris:
+        return np.zeros((0, 3))
+    T_ = np.array(tris)
+    # dense grid of barycentric samples on every plateau triangle so every edge card finds interior points right behind it
+    bc = np.array([(i / 5, j / 5, 1 - (i + j) / 5) for i in range(6) for j in range(6 - i)])
+    return np.einsum("kj,njc->nkc", bc, T_).reshape(-1, 3)
+
+
+hang_pts = {top_pat: _sample_faces(top_pat) for top_pat, _ in LEVEL.get("hang_skirts", {}).values()}
 
 for pats, kind in LEVEL.get("clusters", ()):  # cards that together draw one tree, or a fringe of icicles: a model each
     known_ = {dress.base_name(m.name.split(":", 1)[1]) for m in bpy.data.materials if m.name.startswith(("lit:", "lit+:"))}

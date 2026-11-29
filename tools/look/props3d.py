@@ -669,3 +669,109 @@ def profiled(path, half_w, half_d, bands, chamfer=0.25, edge=0.45, normal=(0, 0,
     n *= np.where((n * np.array(F)).sum(1) < 0, -1, 1)[:, None]
     k = np.repeat(ok, 3)
     return P[k], np.repeat(n, 3, 0)[k], np.array(C)[k]
+
+
+# ---- hanging moss skirt: organic shaggy moss draping over a plateau's ledge (thick at the lip, fraying into uneven
+# tapering curtains and ragged strands below — never bulbous droplets). Colours here are sRGB.
+U = 250.0
+
+
+def _tones(colour):
+    """Vibrant matte moss tones around a dyed-lawn colour (hex): shadow, base, light, two neighbouring hues."""
+    import colorsys
+    h, s, v = colorsys.rgb_to_hsv(*(int(colour[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+    f = lambda dh, ss, vv: np.array(colorsys.hsv_to_rgb((h + dh) % 1, min(s * ss, 1), min(v * vv, 1)))
+    return dict(deep=f(0.015, 0.95, 0.72), base=f(0, 0.90, 1.02), light=f(-0.015, 0.55, 1.18), a=f(0.035, 0.88, 1.05), b=f(-0.04, 0.85, 0.98))
+
+
+def _mix(a, b, t):
+    t = np.asarray(t, float)[..., None]
+    return np.asarray(a) * (1 - t) + np.asarray(b) * t
+
+
+def _moss_curtain(x0, y0, z0, length, width, thick, top_col, tip_col, rng, rows=8):
+    """A soft, shaggy hanging moss mat/curtain: broad and irregular with organic bumpy surface, mottled colour, and
+    soft uneven ragged bottom — reads as velvety fibrous moss rather than smooth icicles or bulbous droplets."""
+    t = np.linspace(0, 1, rows)[:, None]
+    u = np.linspace(-1, 1, 7)[None, :]
+    f1, ph1 = rng.uniform(0.7, 1.5), rng.uniform(0, 2 * np.pi)
+    f2, ph2 = rng.uniform(1.6, 3.0), rng.uniform(0, 2 * np.pi)
+    sway = 0.03 * length * np.sin(t * np.pi * f1 + ph1) * (t ** 0.7)
+    # stay broad through most of the hang, with an uneven, softly scalloped bottom (not a sharp icicle cone)
+    wob = 0.85 + 0.15 * np.sin(t * np.pi * f2 + ph2)
+    taper = np.where(t < 0.70, 1.0 - 0.25 * (t / 0.70), 0.75 * np.sqrt(np.clip(1 - ((t - 0.70) / 0.30) ** 2, 0.02, 1.0)))
+    half_w = 0.5 * width * taper * wob
+    # bumpy fibrous moss relief on the surface (breaks up smooth plastic/ice shading)
+    bump = rng.uniform(-0.22, 0.22, (rows, 7)) * thick * (1 - 0.5 * u ** 2)
+    pillow = np.sqrt(np.clip(1 - u ** 2, 0, 1)) * thick * (0.55 + 0.45 * np.sin(np.pi * np.clip(t * 0.8 + 0.15, 0, 1)))
+    # irregular ragged bottom length across u so each curtain ends in soft staggered moss tufts
+    rag = 1.0 - 0.22 * (u ** 2) + rng.uniform(-0.12, 0.12, (1, 7)) * (1 - 0.5 * u ** 2)
+    gx = x0 + sway + half_w * u
+    gy = y0 + t * length * np.clip(rag, 0.65, 1.12)
+    gz = z0 + pillow + bump
+    grid = np.stack([gx, gy, gz], 2)
+    mottle = rng.uniform(0.86, 1.12, (rows, 7, 1))
+    shade = (0.86 + 0.14 * (1 - u ** 2)) * (0.95 + 0.08 * (1 - t))
+    col = np.clip(_mix(top_col, tip_col, np.clip(t, 0, 1)) * shade[..., None] * mottle, 0, 1)
+    P, N, C = _sheet(grid, col)
+    if N[:, 2].sum() < 0:
+        N = -N
+    N = N * [0.85, 0.85, 0.9] + np.array([0.0, -0.35, 0.25])  # -y in card frame is UP in world space
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    return P, N, C
+
+
+def hang_moss(colour, xs, depth, rng):
+    """Lush overhanging moss draping over a plateau's ledge in a card's metric frame (x along, y down from top lip, z
+    out of card): a bumpy velvety moss carpet rolling seamlessly over the rim from the dyed lawn grass, layered with
+    broad overlapping shaggy moss curtains and staggered mossy tufts."""
+    T = _tones(colour)
+    xs, depth = np.asarray(xs, float), np.asarray(depth, float)
+    H = max(float(depth.max()), 1.0)
+    span = xs[-1] - xs[0]
+    if span <= 1e-3:
+        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3))
+    hue = [T["base"], T["a"], T["b"]][int(rng.integers(0, 3))]
+    reach = lambda x, lo, hi: max(np.interp(x, xs, depth) * rng.uniform(lo, hi), 0.24 * H * rng.uniform(0.8, 1.2))
+    def along(gap):
+        base = np.arange(xs[0] + 0.15 * gap, xs[-1] - 0.1 * gap, gap)
+        if not len(base):
+            return np.array([(xs[0] + xs[-1]) / 2])
+        return np.clip(base + rng.uniform(-0.32, 0.32, len(base)) * gap, xs[0], xs[-1])
+    parts = []
+
+    # 1. Continuous overhanging moss lip: rolls smoothly over the rim from the dyed lawn grass with bumpy moss texture
+    s = np.linspace(0, 1, 9)
+    p1, p2, p3 = rng.uniform(0, 6.28, 3)
+    blanket_h = H * (0.34 + 0.11 * np.sin(xs / (0.24 * U) + p1) + 0.07 * np.sin(xs / (0.10 * U) + p2) + 0.04 * np.sin(xs / (0.045 * U) + p3))
+    y_b = -0.10 * H + blanket_h[None, :] * s[:, None]
+    s_hi = np.maximum(s - 0.24, 0.0) / 0.76
+    roll = np.where(s < 0.24, 0.02 + 0.16 * (s / 0.24) ** 0.7, 0.18 - 0.11 * (s_hi ** 1.1))
+    bump_b = rng.uniform(-0.02, 0.025, (len(s), len(xs))) * H * np.sin(np.pi * s)[:, None]
+    z_b = (H * roll)[:, None] * (0.88 + 0.12 * np.sin(xs / (0.14 * U) + p2))[None, :] + bump_b
+    mottle_b = rng.uniform(0.88, 1.10, (len(s), len(xs), 1))
+    col_b = np.clip(_mix(_mix(hue, T["light"], 0.28), _mix(hue, T["deep"], 0.30), np.clip(s * 0.9, 0, 1))[:, None] * mottle_b, 0, 1)
+    P, N, C = _sheet(np.stack([np.broadcast_to(xs, y_b.shape), y_b, z_b], 2), col_b)
+    if N[:, 2].sum() < 0:
+        N = -N
+    N = N * [0.85, 0.85, 0.9] + np.array([0.0, -0.35, 0.25])
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    parts.append((P, N, C))
+
+    # 2. Primary broad shaggy moss curtains: wide, overlapping, softly scalloped organic mats
+    for x in along(0.16 * U):
+        L = reach(x, 0.38, 0.80)
+        w = rng.uniform(0.20, 0.34) * U
+        t0 = [hue, T["a"], T["b"]][int(rng.integers(0, 3))] * rng.uniform(0.86, 1.02)
+        tip = _mix(t0, T["deep"], rng.uniform(0.15, 0.35))
+        parts.append(_moss_curtain(x, -0.02 * H, 0.05 * H, L, w, rng.uniform(0.05, 0.085) * H, t0, tip, rng, rows=7))
+
+    # 3. Secondary layered shaggy moss tufts: varied heights and widths creating soft irregular depth
+    for x in along(0.11 * U):
+        L = reach(x, 0.22, 0.58)
+        w = rng.uniform(0.11, 0.20) * U
+        t0 = [hue, T["a"], T["b"]][int(rng.integers(0, 3))] * rng.uniform(0.92, 1.08)
+        tip = _mix(t0, T["light"], rng.uniform(0.25, 0.5))
+        parts.append(_moss_curtain(x, rng.uniform(-0.04, 0.08) * H, 0.09 * H, L, w, rng.uniform(0.04, 0.07) * H, t0, tip, rng, rows=6))
+
+    return _faces(*zip(*parts))
