@@ -1022,6 +1022,12 @@ if "chain" in LEVEL or "grill" in LEVEL:
         parts = [solid.on_card(P, N, pos, uv, np.ones_like(col) if kind == "chain" else col, size) for pos, uv, col in cards[h].values()]
         place_static(kind, *(np.concatenate(x) for x in zip(*parts)), mat)
 
+if "buildings" in LEVEL:  # modelled buildings; the game's own are hidden through the level's `rebuilt` textures
+    import buildings
+    for b_name, b_parts in buildings.build(LEVEL["buildings"]).items():
+        for b_mat, b_geo in b_parts.items():
+            place_static("%s_%s" % (b_name, b_mat), *b_geo, MAT_ID[b_mat])
+
 # Things the game may move: models in their own space, drawn at the game's transform in place of its draws (hd_solid_draw).
 def paint_families(px):
     """The main colours of a painted card (its outline left out): the biggest colour family, then a second one if it
@@ -2248,7 +2254,7 @@ for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
             glows[h] = (power, 0.0, 1.0, 3)
     if "shadowsub" in label:
         shade.add(h)
-    elif role in HIDDEN_ROLES or role == LEVEL.get("dome") or label in (LEVEL.get("wire"), LEVEL.get("chain"), LEVEL.get("grill")):
+    elif role in HIDDEN_ROLES or role == LEVEL.get("dome") or label in (LEVEL.get("wire"), LEVEL.get("chain"), LEVEL.get("grill")) or any(fnmatch.fnmatch(label, pat) for pat in LEVEL.get("rebuilt", ())):
         hide.add(h)
     elif h in binds:
         continue

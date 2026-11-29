@@ -1,0 +1,510 @@
+"""Modelled buildings that stand in for the game's low-poly ones. Game space (y up, 250 units = 1 m), built from
+lofted rings. Each builder returns {material: (positions, normals, uvs, sRGB colours)} as triangle soup; the level
+hides the game textures they replace. Every model contains the game's shape where Taz can touch it."""
+import contextlib
+import math
+import numpy as np
+
+
+class Mesh:
+    def __init__(self, seed=1):
+        self.parts = {}
+        self.rng = np.random.default_rng(seed)
+        self.frames = []
+
+    @contextlib.contextmanager
+    def at(self, origin, x=(1, 0, 0), y=(0, 1, 0), z=(0, 0, 1)):
+        """Everything built inside is placed in this frame: three unit axes at right angles."""
+        self.frames.append((np.asarray(origin, np.float64), np.array([x, y, z], np.float64)))
+        try:
+            yield
+        finally:
+            self.frames.pop()
+
+    def tris(self, mat, p, n, c, uv=None):
+        p = np.asarray(p, np.float64).reshape(-1, 3)
+        n = np.asarray(n, np.float64).reshape(-1, 3)
+        for o, b in reversed(self.frames):
+            p, n = o + p @ b, n @ b
+        c = np.broadcast_to(np.asarray(c, np.float32), p.shape) if np.ndim(c) == 1 else np.asarray(c, np.float32).reshape(-1, 3)
+        uv = np.zeros((len(p), 2), np.float32) if uv is None else np.asarray(uv, np.float32).reshape(-1, 2)
+        self.parts.setdefault(mat, []).append((p, n, uv, c))
+
+    def done(self):
+        return {m: tuple(np.concatenate(x) for x in zip(*v)) for m, v in self.parts.items()}
+
+    def tone(self, colour, spread=0.04):
+        """A colour nudged in brightness, so repeated stones and slates are not one flat tone."""
+        return np.clip(np.asarray(colour, np.float32) * (1 + self.rng.uniform(-spread, spread)), 0, 1)
+
+    def loft(self, mat, rings, colour, smooth=False, caps=(True, True), closed=True, uv_scale=900.0):
+        """Skins a stack of rings (k, m, 3) with quads. Faces point away from the stack's axis. `smooth` rounds the
+        shading around each ring (columns, cones); along the stack it stays faceted."""
+        r = np.asarray(rings, np.float64)
+        k, m, _ = r.shape
+        axis = r.mean(1)
+        j = np.arange(m if closed else m - 1)
+        j2 = (j + 1) % m
+        P, N, U = [], [], []
+        per = np.concatenate([[0], np.cumsum(np.linalg.norm(r[0][j2] - r[0][j], axis=1))])
+        run = 0.0
+        for i in range(k - 1):
+            a, b, c_, d = r[i][j], r[i][j2], r[i + 1][j2], r[i + 1][j]
+            fn = np.cross(b - a, d - a) + np.cross(d - c_, b - c_)
+            ln = np.linalg.norm(fn, axis=1, keepdims=True)
+            fn = fn / np.where(ln > 1e-9, ln, 1)
+            out = (a + b + c_ + d) / 4 - (axis[i] + axis[i + 1]) / 2
+            fn[(fn * out).sum(1) < 0] *= -1
+            if smooth:
+                vn = np.zeros((m, 3))
+                np.add.at(vn, j, fn)
+                np.add.at(vn, j2, fn)
+                vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-9)
+                na, nb = vn[j], vn[j2]
+            else:
+                na = nb = fn
+            step = np.linalg.norm(r[i + 1] - r[i], axis=1).mean()
+            ua, ub = per[:-1][:len(j)], per[1:][:len(j)]
+            for tri, nn, uu in (((a, b, c_), (na, nb, nb), ((ua, run), (ub, run), (ub, run + step))),
+                                ((a, c_, d), (na, nb, na), ((ua, run), (ub, run + step), (ua, run + step)))):
+                uu = [(v, u) for u, v in uu]  # the wood's grain runs along u: lay it along the stack
+                P.append(np.stack(tri, 1))
+                N.append(np.stack(nn, 1))
+                U.append(np.stack([np.stack([np.broadcast_to(u, len(j)), np.broadcast_to(v, len(j))], 1) for u, v in uu], 1))
+            run += step
+        for end, ring, on in ((0, r[0], caps[0]), (1, r[-1], caps[1])):
+            if not on or m < 3:
+                continue
+            cen = ring.mean(0)
+            nn = np.cross(ring[1] - ring[0], ring[2] - ring[0])
+            for q in range(3, m):  # a first corner in line with its neighbours gives no normal
+                if np.linalg.norm(nn) > 1e-6:
+                    break
+                nn = np.cross(ring[1] - ring[0], ring[q] - ring[0])
+            nn /= max(np.linalg.norm(nn), 1e-9)
+            if nn @ (cen - axis.mean(0)) < 0:
+                nn = -nn
+            t = np.stack([np.broadcast_to(cen, (m, 3)), ring, ring[(np.arange(m) + 1) % m]], 1)
+            P.append(t)
+            N.append(np.broadcast_to(nn, t.shape))
+            U.append(np.zeros((m, 3, 2)))
+        self.tris(mat, np.concatenate(P), np.concatenate(N), colour, np.concatenate(U) / uv_scale)
+
+    def wall(self, mat, half, height, colour, hole=None, depth=40.0, back=None, reveal=None):
+        """A flat wall in the current frame's x-y plane, facing +z: half(b) is its half width at height b. `hole` is
+        (left(b), right(b), bottom, top): a real opening with reveals `depth` deep and a `back` coloured panel behind."""
+        def quad(p, nn, c, m=mat):
+            p = np.asarray(p, float)
+            self.tris(m, [p[0], p[1], p[2], p[0], p[2], p[3]], np.broadcast_to(np.asarray(nn, float), (6, 3)), c)
+        z = (0, 0, 1)
+        if hole is None:
+            return quad([(-half(0), 0, 0), (half(0), 0, 0), (half(height), height, 0), (-half(height), height, 0)], z, colour)
+        l, r, b0, b1 = hole
+        quad([(-half(0), 0, 0), (half(0), 0, 0), (half(b0), b0, 0), (-half(b0), b0, 0)], z, colour)
+        quad([(-half(b1), b1, 0), (half(b1), b1, 0), (half(height), height, 0), (-half(height), height, 0)], z, colour)
+        quad([(-half(b0), b0, 0), (l(b0), b0, 0), (l(b1), b1, 0), (-half(b1), b1, 0)], z, colour)
+        quad([(r(b0), b0, 0), (half(b0), b0, 0), (half(b1), b1, 0), (r(b1), b1, 0)], z, colour)
+        rc = np.asarray(colour) * 0.8 if reveal is None else reveal
+        quad([(l(b0), b0, 0), (l(b1), b1, 0), (l(b1), b1, -depth), (l(b0), b0, -depth)], (1, 0, 0), rc)
+        quad([(r(b0), b0, 0), (r(b1), b1, 0), (r(b1), b1, -depth), (r(b0), b0, -depth)], (-1, 0, 0), rc)
+        quad([(l(b0), b0, 0), (r(b0), b0, 0), (r(b0), b0, -depth), (l(b0), b0, -depth)], (0, 1, 0), rc)
+        quad([(l(b1), b1, 0), (r(b1), b1, 0), (r(b1), b1, -depth), (l(b1), b1, -depth)], (0, -1, 0), rc)
+        quad([(l(b0), b0, -depth), (r(b0), b0, -depth), (r(b1), b1, -depth), (l(b1), b1, -depth)], z, (0.07, 0.06, 0.06) if back is None else back, "prop")
+
+    def box(self, mat, lo, hi, colour, bevel=8.0, turn=0.0, lean=None):
+        """A block with chamfered edges. `turn` spins it about its centre's vertical; `lean` is a 3x3 applied after."""
+        lo, hi = np.minimum(lo, hi).astype(float), np.maximum(lo, hi).astype(float)
+        b = min(bevel, *(0.45 * (hi - lo)))
+        x0, y0, z0 = lo
+        x1, y1, z1 = hi
+
+        def ring(y, g):
+            return [(x0 + g, y, z0 + b + g), (x0 + b + g, y, z0 + g), (x1 - b - g, y, z0 + g), (x1 - g, y, z0 + b + g),
+                    (x1 - g, y, z1 - b - g), (x1 - b - g, y, z1 - g), (x0 + b + g, y, z1 - g), (x0 + g, y, z1 - b - g)]
+        rings = np.array([ring(y0, b), ring(y0 + b, 0), ring(y1 - b, 0), ring(y1, b)])
+        cen = (lo + hi) / 2
+        if turn:
+            c, s = math.cos(turn), math.sin(turn)
+            rings = (rings - cen) @ np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]]) + cen
+        if lean is not None:
+            rings = (rings - cen) @ np.asarray(lean).T + cen
+        self.loft(mat, rings, colour)
+
+    def frustum(self, mat, levels, colour, bevel=0.0, **kw):
+        """Rectangular rings: levels are (y, cx, cz, half x, half z). `bevel` chamfers the four upright corners."""
+        rings = []
+        for y, cx, cz, hx, hz in levels:
+            b = min(bevel, 0.45 * hx, 0.45 * hz)
+            if b > 0:
+                rings.append([(cx - hx, y, cz - hz + b), (cx - hx + b, y, cz - hz), (cx + hx - b, y, cz - hz), (cx + hx, y, cz - hz + b),
+                              (cx + hx, y, cz + hz - b), (cx + hx - b, y, cz + hz), (cx - hx + b, y, cz + hz), (cx - hx, y, cz + hz - b)])
+            else:
+                rings.append([(cx - hx, y, cz - hz), (cx + hx, y, cz - hz), (cx + hx, y, cz + hz), (cx - hx, y, cz + hz)])
+        self.loft(mat, np.array(rings), colour, **kw)
+
+    def round(self, mat, centre, profile, colour, sides=24, squash=1.0, start=0.0, **kw):
+        """Revolves (radius, y) pairs about the vertical through centre (x, z)."""
+        a = start + np.arange(sides) * 2 * math.pi / sides
+        rings = [np.stack([centre[0] + r * np.cos(a), np.full(sides, y), centre[1] + r * squash * np.sin(a)], 1) for r, y in profile]
+        self.loft(mat, np.array(rings), colour, smooth=True, **kw)
+
+    def beam(self, mat, a, b, size, colour, bevel=6.0, up=(0, 1, 0), **kw):
+        """A chamfered bar from a to b; size is (across, along `up`)."""
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        d = (b - a) / np.linalg.norm(b - a)
+        side = np.cross(d, up)
+        if np.linalg.norm(side) < 1e-6:
+            side = np.cross(d, (1, 0, 0))
+        side /= np.linalg.norm(side)
+        top = np.cross(side, d)
+        w, h = size[0] / 2, size[1] / 2
+        bv = min(bevel, 0.45 * w, 0.45 * h)
+        sec = [(-w, -h + bv), (-w + bv, -h), (w - bv, -h), (w, -h + bv), (w, h - bv), (w - bv, h), (-w + bv, h), (-w, h - bv)]
+        self.loft(mat, np.array([[q + side * s + top * t for s, t in sec] for q in (a, b)]), colour, **kw)
+
+    def tube(self, mat, path, radius, colour, sides=10, **kw):
+        """A round bar along a polyline; radius may be one number or one per point."""
+        path = np.asarray(path, float)
+        rad = np.broadcast_to(radius, len(path))
+        rings = []
+        for i, q in enumerate(path):
+            d = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
+            d /= np.linalg.norm(d)
+            s = np.cross(d, (0, 1, 0) if abs(d[1]) < 0.95 else (1, 0, 0))
+            s /= np.linalg.norm(s)
+            t = np.cross(d, s)
+            a = np.arange(sides) * 2 * math.pi / sides
+            rings.append(q + rad[i] * (np.cos(a)[:, None] * s + np.sin(a)[:, None] * t))
+        self.loft(mat, np.array(rings), colour, smooth=True, **kw)
+
+    def ball(self, mat, centre, radius, colour, sides=16, stacks=8, squash=1.0):
+        t = np.linspace(0, math.pi, stacks + 1)[1:-1]
+        prof = [(0.02 * radius, centre[1] - radius * squash)] + [(radius * math.sin(x), centre[1] - radius * squash * math.cos(x)) for x in t] + [(0.02 * radius, centre[1] + radius * squash)]
+        a = np.arange(sides) * 2 * math.pi / sides
+        rings = np.array([np.stack([centre[0] + r * np.cos(a), np.full(sides, y), centre[2] + r * np.sin(a)], 1) for r, y in prof])
+        k, m, _ = rings.shape
+        # smooth both ways: a sphere's normal is its direction from the centre
+        j, j2 = np.arange(m), (np.arange(m) + 1) % m
+        P, N = [], []
+        sc = np.array([1, 1 / squash, 1])
+        for i in range(k - 1):
+            a_, b_, c_, d_ = rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j]
+            for tri in ((a_, b_, c_), (a_, c_, d_)):
+                t3 = np.stack(tri, 1)
+                nn = (t3 - np.asarray(centre)) * sc
+                P.append(t3)
+                N.append(nn / np.maximum(np.linalg.norm(nn, axis=2, keepdims=True), 1e-9))
+        self.tris(mat, np.concatenate(P), np.concatenate(N), colour)
+
+
+def srgb(h):
+    return np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)], np.float32)
+
+
+def slate_roof(M, mat, apex, eave_y, hx, hz, colour, courses=9, lip=22.0, tiles=9):
+    """A hipped roof of overlapping slate courses, each slate its own slab, with capped hips."""
+    ax, ay, az = apex
+    for side in range(4):
+        # this face's eave runs along `along`, the roof climbs against `out`
+        out = np.array([(0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0)][side], float)
+        along = np.array([(1, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1)][side], float)
+        half, reach = (hx, hz) if side % 2 == 0 else (hz, hx)
+        slope = np.array([0, ay - eave_y, 0]) - out * reach          # eave midpoint to apex
+        nrm = np.cross(along, slope)
+        nrm /= np.linalg.norm(nrm)
+        if nrm[1] < 0:
+            nrm = -nrm
+        base = np.array([ax, eave_y, az]) + out * reach
+        for c in range(courses):
+            t0, t1 = c / courses, min(1.0, (c + 1.35) / courses)
+            w0, w1 = half * (1 - t0), half * (1 - t1)
+            n = max(1, round(tiles * (1 - t0)))
+            for i in range(n):
+                f0, f1 = i / n, (i + 1) / n
+                gap = 5.0
+                lo = [base + slope * t0 + along * (w0 * (2 * f0 - 1) + gap), base + slope * t0 + along * (w0 * (2 * f1 - 1) - gap),
+                      base + slope * t1 + along * (w1 * (2 * f1 - 1) - gap), base + slope * t1 + along * (w1 * (2 * f0 - 1) + gap)]
+                lift = nrm * lip
+                tilt = nrm * (lip * 0.9)
+                top = [lo[0] + lift + tilt, lo[1] + lift + tilt, lo[2] + lift * 0.25, lo[3] + lift * 0.25]
+                under = [q - nrm * 6 for q in lo]
+                M.loft(mat, np.array([under, top]), M.tone(colour, 0.09))
+    for sx, sz in ((1, 1), (1, -1), (-1, 1), (-1, -1)):  # hip caps
+        a, b = np.array([ax + sx * hx, eave_y, az + sz * hz]), np.array([ax, ay, az])
+        up = np.array([sx * (ay - eave_y) / hx, 2.0, sz * (ay - eave_y) / hz])
+        up /= np.linalg.norm(up)
+        M.beam(mat, a + up * lip * 1.4, b + up * lip * 1.4, (46, 30), np.asarray(colour) * 0.8, up=up)
+
+
+def thatch(M, mat, e0, e1, r1, r0, colour, courses=3, strips=34, thick=64.0, ragged=70.0):
+    """One roof slope of reed thatch between an eave edge e0-e1 and a ridge edge r0-r1: overlapping courses of
+    narrow bundles, each ending at its own length, so the edge is ragged straw instead of a painted zigzag."""
+    e0, e1, r0, r1 = (np.asarray(q, float) for q in (e0, e1, r0, r1))
+    nrm = np.cross(e1 - e0, r0 - e0)
+    nrm /= np.linalg.norm(nrm)
+    if nrm[1] < 0:
+        nrm = -nrm
+
+    def at(u, v):
+        return (e0 + (e1 - e0) * u) * (1 - v) + (r0 + (r1 - r0) * u) * v
+    for c in range(courses):
+        v0, v1 = c / courses, min(1.0, (c + 1.3) / courses)
+        cuts = np.sort(np.concatenate([[0, 1], M.rng.uniform(0, 1, strips - 1)]))
+        cuts = np.linspace(0, 1, strips + 1) * 0.6 + cuts * 0.4
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            down = M.rng.uniform(0, ragged) / np.linalg.norm(at(0.5, 1) - at(0.5, 0))
+            t = thick * M.rng.uniform(0.8, 1.15)
+            lo = [at(a, v0 - down), at(b, v0 - down)]
+            hi = [at(a, v1), at(b, v1)]
+            lift = nrm * (thick * 0.25)
+            ring0 = [lo[0] + lift, lo[1] + lift, lo[1] + lift + nrm * t, lo[0] + lift + nrm * t]
+            ring1 = [hi[0], hi[1], hi[1] + nrm * t * 0.45, hi[0] + nrm * t * 0.45]
+            M.loft(mat, np.array([ring0, ring1]), M.tone(colour, 0.15))
+
+
+def arch_points(w, spring, rise, n=9):
+    """Half-width w, straight sides up to `spring`, then a round or pointed head `rise` high: (x, y) from left foot to right foot."""
+    a = np.linspace(math.pi, 0, n)
+    return [(-w, 0.0)] + [(w * math.cos(t), spring + rise * math.sin(t)) for t in a] + [(w, 0.0)]
+
+
+def watchtower(cfg):
+    """The zoo's guard tower: flared brick shaft with real quoins, a corbelled plaster lookout, timber posts and a slate roof.
+    Out of Taz's reach behind the pitch wall, so only its place and size are kept."""
+    M = Mesh(7)
+    cx, cz = -1742.5, -14308.0
+    y0, y1, y2, y3 = -4335.0, -2807.0, -2387.0, -2159.0   # ground, top of shaft, top of flare, top of parapet
+    b0, b1, b2 = (510.0, 402.0), (627.0, 495.0), (720.0, 588.0)
+    stone, plaster, brick = srgb("#d8cfbf"), srgb("#f1ece2"), np.array([1.0, 0.93, 0.9])
+    timber, slate, dark, brass = srgb("#8a5a34"), srgb("#3d4d92"), srgb("#1d1b22"), srgb("#d9a441")
+
+    def half(y):  # the shaft's half sizes at a height
+        t = (y - y0) / (y1 - y0)
+        return b0[0] + (b1[0] - b0[0]) * t, b0[1] + (b1[1] - b0[1]) * t
+
+    M.frustum("brick", [(y0, cx, cz, *b0), (y1, cx, cz, *b1)], brick, caps=(False, False))
+    M.frustum("d_stone", [(y0 - 30, cx, cz, b0[0] + 70, b0[1] + 70), (y0 + 150, cx, cz, b0[0] + 70, b0[1] + 70),
+                          (y0 + 215, cx, cz, b0[0] + 22, b0[1] + 22)], stone, bevel=24)
+    n_q = 13
+    for i in range(n_q):  # quoins: long and short blocks alternate up each corner, and swap faces
+        ya, yb = y0 + 215 + (y1 - 60 - y0 - 215) * i / n_q, y0 + 215 + (y1 - 60 - y0 - 215) * (i + 1) / n_q
+        hx, hz = half((ya + yb) / 2)
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                lx, lz = (150, 95) if (i + (sx * sz > 0)) % 2 else (95, 150)
+                px, pz = cx + sx * (hx + 14), cz + sz * (hz + 14)
+                M.box("d_stone", (min(px, px - sx * lx), ya + 5, min(pz, pz - sz * lz)), (max(px, px - sx * lx), yb - 5, max(pz, pz - sz * lz)), M.tone(stone, 0.06), bevel=12)
+
+    def opening(y, w, h, face, kind="window"):
+        """A stone-framed arched opening set into a shaft face: 0 front (+z), 1 right (+x), 3 left (-x)."""
+        hx, hz = half(y + h / 2)
+        o = np.array([(0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0)][face], float)
+        al = np.array([(1, 0, 0), (0, 0, -1), (-1, 0, 0), (0, 0, 1)][face], float)
+        cen = np.array([cx, y, cz]) + o * ((hz if face % 2 == 0 else hx) + 6)
+        pts = arch_points(w, h - w, w)
+        inner = [cen + al * x + np.array([0, v, 0]) for x, v in pts]
+        outer = [cen + al * x * (1 + 34 / w) + np.array([0, v + (34 if 0 < k < len(pts) - 1 else 0), 0]) for k, (x, v) in enumerate(pts)]
+        for k in range(len(pts) - 1):  # frame stones
+            q = [inner[k], inner[k + 1], outer[k + 1], outer[k]]
+            M.loft("d_stone", np.array([[p - o * 40 for p in q], [p + o * 26 for p in q]]), M.tone(stone, 0.06))
+        back = [p + o * 4 for p in inner]
+        if kind == "door":  # plank door with iron straps and a ring
+            M.loft("wood", np.array([[p - o * 30 for p in back], back]), timber * 0.9, caps=(False, True), uv_scale=300)
+            for v in (0.25, 0.7):
+                M.beam("iron", cen - al * (w - 12) + np.array([0, h * v, 0]) + o * 9, cen + al * (w - 12) + np.array([0, h * v, 0]) + o * 9, (22, 10), dark, up=o)
+            M.ball("prop", cen + al * (w * 0.55) + np.array([0, h * 0.45, 0]) + o * 14, 14, brass)
+        else:
+            M.loft("prop", np.array([[p - o * 30 for p in back], back]), dark, caps=(False, True))
+            M.beam("iron", cen + np.array([0, 4, 0]) + o * 8, cen + np.array([0, h - 6, 0]) + o * 8, (10, 10), dark)
+            M.beam("iron", cen - al * w + np.array([0, (h - w) * 0.55, 0]) + o * 8, cen + al * w + np.array([0, (h - w) * 0.55, 0]) + o * 8, (10, 10), dark, up=o)
+            M.box("d_stone", cen - al * (w + 50) - o * 30 + np.array([0, -34, 0]), cen + al * (w + 50) + o * 40 + np.array([0, 0, 0]), stone, bevel=8)  # sill
+
+    opening(y0 + 215, 125, 420, 0, "door")
+    opening(-3420, 62, 250, 0)
+    opening(-3150, 62, 250, 1)
+    opening(-3150, 62, 250, 3)
+    opening(-3700, 62, 250, 2)
+
+    # string course, corbels, then the lookout's flared plaster skirt and parapet
+    M.frustum("d_stone", [(y1 - 70, cx, cz, b1[0] + 10, b1[1] + 10), (y1 - 50, cx, cz, b1[0] + 44, b1[1] + 44),
+                          (y1 + 6, cx, cz, b1[0] + 44, b1[1] + 44), (y1 + 26, cx, cz, b1[0] + 16, b1[1] + 16)], stone, bevel=10)
+    for face in range(4):
+        o = np.array([(0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0)][face], float)
+        al = np.array([(1, 0, 0), (0, 0, -1), (-1, 0, 0), (0, 0, 1)][face], float)
+        reach, span = (b1[1], b1[0]) if face % 2 == 0 else (b1[0], b1[1])
+        n = 4 if face % 2 == 0 else 3
+        for i in range(n):  # stone consoles carrying the flare
+            f = (i + 0.5) / n * 2 - 1
+            p = np.array([cx, 0, cz]) + o * (reach + 6) + al * (span - 150) * f
+            prof = [(y1 + 20, 10), (y1 + 60, 50), (y1 + 190, 66), (y1 + 300, 96), (y1 + 330, 100)]
+            M.loft("d_stone", np.array([[p + al * a_ + o * d_ + np.array([0, y_, 0]) for a_, d_ in ((-40, -20), (40, -20), (40, d), (-40, d))] for y_, d in prof]),
+                   M.tone(stone, 0.05))
+    M.frustum("d_stone", [(y1 + 20, cx, cz, b1[0] + 4, b1[1] + 4), (y1 + 290, cx, cz, b1[0] + 66, b1[1] + 66),
+                          (y2, cx, cz, b2[0] + 6, b2[1] + 6)], plaster, bevel=26, caps=(False, False))
+    wall = 74.0
+    M.frustum("d_stone", [(y2, cx, cz, b2[0] + 6, b2[1] + 6), (y3, cx, cz, b2[0] + 6, b2[1] + 6)], plaster, bevel=26, caps=(False, False))
+    M.frustum("d_stone", [(y3, cx, cz, b2[0] + 6 - wall, b2[1] + 6 - wall), (y2 + 70, cx, cz, b2[0] + 6 - wall, b2[1] + 6 - wall)], plaster * 0.93, bevel=10, caps=(False, False))
+    M.frustum("wood", [(y2 + 60, cx, cz, b2[0] - wall + 8, b2[1] - wall + 8), (y2 + 72, cx, cz, b2[0] - wall + 8, b2[1] - wall + 8)], timber, caps=(False, True))
+    for sx, sz, lx, lz in ((0, 1, b2[0] + 52, 62), (0, -1, b2[0] + 52, 62), (1, 0, 62, b2[1] + 52), (-1, 0, 62, b2[1] + 52)):  # coping
+        px, pz = cx + sx * (b2[0] + 6 - wall / 2), cz + sz * (b2[1] + 6 - wall / 2)
+        M.box("d_stone", (px - lx, y3 - 6, pz - lz), (px + lx, y3 + 50, pz + lz), stone, bevel=16)
+
+    # timber frame
+    eave, apex = -1630.0, -951.0
+    post = [(cx + sx * (b2[0] - 34), cz + sz * (b2[1] - 34)) for sx in (-1, 1) for sz in (-1, 1)]
+    for px, pz in post:
+        M.beam("wood", (px, y2 + 60, pz), (px, eave + 20, pz), (84, 84), timber, bevel=10, up=(0, 0, 1))
+        for dx, dz in ((-np.sign(px - cx), 0), (0, -np.sign(pz - cz))):  # knee braces
+            M.beam("wood", (px, eave - 300, pz), (px + dx * 290, eave - 20, pz + dz * 290), (52, 52), timber * 0.92, bevel=8,
+                   up=(dz, 0, dx) if dx else (1, 0, 0))
+    hx, hz = b2[0] - 34, b2[1] - 34
+    for a, b in (((-1, -1), (1, -1)), ((-1, 1), (1, 1)), ((-1, -1), (-1, 1)), ((1, -1), (1, 1))):  # ring beam
+        ext = 150
+        p, q = np.array([cx + a[0] * hx, eave - 10, cz + a[1] * hz]), np.array([cx + b[0] * hx, eave - 10, cz + b[1] * hz])
+        d = (q - p) / np.linalg.norm(q - p)
+        M.beam("wood", p - d * ext, q + d * ext, (76, 96), timber * 0.95, bevel=10)
+    rx, rz = 990.0, 870.0
+    for i in range(7):  # rafter tails showing under the eave
+        f = (i + 0.5) / 7 * 2 - 1
+        for s in (-1, 1):
+            M.beam("wood", (cx + f * (hx + 60), eave + 60, cz + s * (hz - 40)), (cx + f * (rx - 60), eave - 6, cz + s * (rz - 22)), (40, 56), timber * 0.85)
+            M.beam("wood", (cx + s * (hx - 40), eave + 60, cz + f * (hz + 60)), (cx + s * (rx - 22), eave - 6, cz + f * (rz - 60)), (40, 56), timber * 0.85)
+    M.frustum("wood", [(eave + 8, cx, cz, rx - 10, rz - 10), (apex - 40, cx, cz, 6, 6)], timber * 0.7, caps=(False, False))  # boarding under the slates
+    slate_roof(M, "d_stone", (cx, apex, cz), eave, rx, rz, slate)
+    M.round("prop", (cx, cz), [(46, apex - 40), (62, apex + 10), (30, apex + 40), (20, apex + 120)], brass, sides=12)
+    M.ball("prop", (cx, apex + 160, cz), 52, brass)
+    M.tube("iron", [(cx, apex + 200, cz), (cx, apex + 520, cz)], [9, 5], dark, sides=6)
+    flag = srgb("#d83a2e")  # pennant
+    a, b, c = np.array([cx, apex + 500, cz]), np.array([cx, apex + 380, cz]), np.array([cx + 330, apex + 440, cz + 40])
+    nn = np.cross(b - a, c - a)
+    M.tris("prop", [a, b, c], np.broadcast_to(nn / np.linalg.norm(nn), (3, 3)), flag)
+
+    # searchlight on the parapet's front corner, aimed down at the hub
+    lx, lz = cx + b2[0] - 150, cz + b2[1] + 6 - wall / 2
+    M.tube("iron", [(lx, y3 + 40, lz), (lx, y3 + 190, lz)], 16, dark, sides=8)
+    aim = np.array([-0.25, -0.42, 1.0])
+    aim /= np.linalg.norm(aim)
+    c0 = np.array([lx, y3 + 250, lz])
+    M.tube("prop", [c0 - aim * 90, c0 - aim * 50, c0 + aim * 70, c0 + aim * 95], [40, 74, 88, 94], srgb("#4a5560"), sides=14, caps=(True, False))
+    M.tube("prop", [c0 + aim * 76, c0 + aim * 80], [84, 84], srgb("#f3e6b0"), sides=14)
+
+    # ladder up the right side
+    hx0, hz0 = half(y0 + 215)
+    for dz in (-70, 70):
+        M.beam("wood", (cx + hx0 + 60, y0 + 150, cz + dz), (cx + b1[0] + 70, y1 - 60, cz + dz), (30, 44), timber * 0.9, bevel=5, up=(1, 0, 0))
+    for i in range(14):
+        t = (i + 0.5) / 14
+        x = cx + hx0 + 60 + (b1[0] + 10 - hx0) * t
+        M.tube("wood", [(x, y0 + 150 + (y1 - 210 - y0) * t, cz - 70), (x, y0 + 150 + (y1 - 210 - y0) * t, cz + 70)], 13, timber, sides=6)
+    return M.done()
+
+
+def kennel(cfg):
+    """The keeper's hut: a crooked plaster cottage on a stone footing with a timber frame, a stable door whose top hatch
+    stands open, a shuttered back window, a stovepipe and a red reed thatch. Walls keep the game's planes."""
+    M = Mesh(11)
+    f, s = np.array([0.6623, 0.0, 0.7492]), np.array([0.7492, 0.0, -0.6623])
+    G, EV, AP = -3915.0, -3345.0, -2776.0
+    ls, lf = (383 - 295) / 570.0, (374 - 258) / 570.0
+    plaster, stone, timber, red = srgb("#f1e7dc"), srgb("#cfc6b6"), srgb("#8b5a36"), srgb("#93382b")
+    dark, knob, tin = srgb("#1c1512"), srgb("#b9b9b4"), srgb("#59626b")
+
+    def hw(y):
+        return 295 + ls * (y - G)
+
+    def hd(y):
+        return 258 + lf * (y - G)
+
+    with M.at((-6633.0, 0.0, -6287.0), s, (0, 1, 0), f):
+        top = EV + 96
+        c, sn = 1 / math.hypot(lf, 1), lf / math.hypot(lf, 1)
+        cs, ss = 1 / math.hypot(ls, 1), ls / math.hypot(ls, 1)
+        H = (top - G) / c
+
+        def dw(b):  # the door's half width up the wall
+            return 150 + 35 * b / 500.0
+        FRONT = ((0, G, hd(G)), (1, 0, 0), (0, c, sn), (0, -sn, c))
+        BACK = ((0, G, -hd(G)), (-1, 0, 0), (0, c, -sn), (0, -sn, -c))
+        with M.at(*FRONT):
+            M.wall("d_stone", lambda b: hw(G + b * c), H, plaster, hole=(lambda b: -dw(b), dw, 40, 524), depth=60)
+        with M.at(*BACK):
+            M.wall("d_stone", lambda b: hw(G + b * c), H, plaster, hole=(lambda b: -120, lambda b: 120, 290, 500), depth=50, back=(0.1, 0.13, 0.18))
+        for sx in (-1, 1):
+            with M.at((sx * hw(G), G, 0), (0, 0, -sx), (sx * ss, cs, 0), (sx * cs, -ss, 0)):
+                M.wall("d_stone", lambda b: hd(G + b * cs), (top - G) / cs, plaster)
+        for sz in (1, -1):  # gables
+            tri = np.array([(-hw(EV), EV, sz * hd(EV)), (hw(EV), EV, sz * hd(EV)), (0, AP, sz * hd(AP))])
+            nn = np.array([0, -lf, sz]) / math.hypot(lf, 1)
+            M.tris("d_stone", tri, np.broadcast_to(nn, (3, 3)), plaster)
+        M.frustum("d_stone", [(G - 40, 0, 0, hw(G) + 15, hd(G) + 15), (G + 58, 0, 0, hw(G + 58) + 15, hd(G + 58) + 15),
+                              (G + 78, 0, 0, hw(G + 78) + 3, hd(G + 78) + 3)], stone, bevel=14, caps=(False, False))
+        for sx in (-1, 1):
+            for sz in (-1, 1):  # corner posts follow the lean
+                M.beam("wood", (sx * (hw(G + 70) - 8), G + 70, sz * (hd(G + 70) - 8)), (sx * (hw(top) - 8), top, sz * (hd(top) - 8)), (48, 48), timber, up=(0, 0, 1))
+            M.beam("wood", (sx * (hw(EV) + 2), EV - 24, -hd(EV) - 10), (sx * (hw(EV) + 2), EV - 24, hd(EV) + 10), (30, 52), timber * 0.95)  # wall plates
+        for sz in (-1, 1):
+            z = sz * (hd(EV) + 2)
+            M.beam("wood", (-hw(EV) - 14, EV - 24, z), (hw(EV) + 14, EV - 24, z), (30, 56), timber, up=(0, 1, 0))  # tie beam
+            for sx in (-1, 1):  # barge boards
+                M.beam("wood", (sx * (hw(EV) + 70), EV - 60, sz * (hd(EV - 60) + 16)), (0, AP + 36, sz * (hd(AP) + 16)), (64, 26), timber * 0.9, up=(0, 0, sz))
+            M.beam("wood", (0, EV, sz * (hd(EV) + 4)), (0, AP - 30, sz * (hd(AP - 30) + 4)), (40, 24), timber, up=(0, 0, sz))  # king post
+
+        # red thatch, overhanging all round, with a rolled ridge held by rope
+        eave, ridge = (500.0, -3434.0), -2690.0
+        for sx in (-1, 1):
+            thatch(M, "d_stone", (sx * eave[0], eave[1], -480), (sx * eave[0], eave[1], 480), (0, ridge, 640), (0, ridge, -640), red)
+        for sx in (-1, 1):
+            thatch(M, "d_stone", (sx * 150, ridge - 150, -655), (sx * 150, ridge - 150, 655), (-sx * 12, ridge + 72, 668), (-sx * 12, ridge + 72, -668), red * 0.86,
+                   courses=1, strips=40, thick=40, ragged=45)
+        for z in (-560, -280, 0, 280, 560):  # hazel rods pinning the ridge
+            for sx in (-1, 1):
+                M.tube("prop", [(sx * 140, ridge - 96, z), (0, ridge + 122, z)], 9, srgb("#c9ad74"), sides=6)
+
+        # stovepipe through the right slope
+        M.tube("prop", [(270, -3120, -170), (270, -2880, -170), (300, -2790, -170), (330, -2620, -170)], 36, tin, sides=10)
+        M.round("prop", (330, -170), [(64, -2625), (64, -2610), (8, -2560)], tin * 0.8, sides=10)
+        M.tube("prop", [(270, -3030, -170), (270, -3010, -170)], 44, tin * 0.7, sides=10)
+
+        # stable door in the front wall: frame, plank lower leaf with its knob, and the open hatch above it
+        with M.at(*FRONT):
+            for sx in (-1, 1):
+                M.beam("wood", (sx * (dw(0) + 22), 40, 6), (sx * (dw(520) + 22), 520, 6), (46, 44), timber, up=(0, 0, 1))
+            M.beam("wood", (-236, 528, 8), (236, 548, 8), (52, 48), timber, up=(0, 0, 1))
+            M.box("d_stone", (-220, -30, 0), (220, 44, 70), stone, bevel=12)  # doorstep
+            n_pl = 5
+            for i in range(n_pl):
+                a0, a1 = -1 + 2 * i / n_pl, -1 + 2 * (i + 1) / n_pl
+                M.loft("wood", np.array([[(a0 * dw(46) + 3, 46, -8), (a1 * dw(46) - 3, 46, -8), (a1 * dw(46) - 3, 46, 10), (a0 * dw(46) + 3, 46, 10)],
+                                         [(a0 * dw(270) + 3, 270, -8), (a1 * dw(270) - 3, 270, -8), (a1 * dw(270) - 3, 270, 10), (a0 * dw(270) + 3, 270, 10)]]),
+                       M.tone(timber * 1.12, 0.08), uv_scale=300)
+            for b in (90, 276):
+                M.beam("wood", (-dw(b) + 4, b, 16), (dw(b) - 4, b, 16), (34, 16), timber * 0.85, up=(0, 0, 1))
+            M.ball("prop", (dw(160) * 0.62, 165, 30), 22, knob)
+            # the hatch leaf, swung out on the right post
+            hinge, ang = np.array([dw(400) + 4, 0, 26]), math.radians(62)
+            with M.at(hinge, (math.cos(ang), 0, math.sin(ang)), (0, 1, 0), (-math.sin(ang), 0, math.cos(ang))):
+                for i in range(4):
+                    M.box("wood", (-300 + i * 75 + 3, 282, -8), (-300 + (i + 1) * 75 - 3, 512, 8), M.tone(timber * 1.12, 0.08), bevel=4)
+                for b in (320, 474):
+                    M.box("wood", (-296, b - 15, 8), (-4, b + 15, 22), timber * 0.85, bevel=4)
+        # back window: frame, cross bar, sill and one open shutter
+        with M.at(*BACK):
+            for a in (-131, 131):
+                M.beam("wood", (a, 268, 6), (a, 522, 6), (36, 40), timber, up=(0, 0, 1))
+            for b in (500 + 11, ):
+                M.beam("wood", (-150, b, 6), (150, b, 6), (36, 40), timber, up=(0, 0, 1))
+            M.box("wood", (-170, 250, -6), (170, 284, 46), timber * 0.92, bevel=6)
+            M.beam("wood", (0, 284, -4), (0, 500, -4), (18, 18), timber * 0.9, up=(0, 0, 1))
+            M.beam("wood", (-120, 395, -4), (120, 395, -4), (18, 18), timber * 0.9, up=(0, 0, 1))
+            for i in range(3):
+                M.box("wood", (152 + i * 62 + 2, 286, 4), (152 + (i + 1) * 62 - 2, 506, 18), M.tone(timber * 1.12, 0.08), bevel=4)
+            for b in (330, 462):
+                M.box("wood", (156, b - 13, 18), (334, b + 13, 30), timber * 0.85, bevel=4)
+    return M.done()
+
+
+BUILDERS = {"watchtower": watchtower, "kennel": kennel}
+
+
+def build(cfg):
+    return {name: BUILDERS[name](c) for name, c in cfg.items()}
