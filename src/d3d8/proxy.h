@@ -89,6 +89,7 @@ void capture_draw(IDirect3DDevice8 *dev, IDirect3DVertexBuffer8 *vb, D3DPRIMITIV
 extern int capture_world_on;
 void look_install(void *draw);
 int look_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT start, UINT count);
+const void *look_ribbon(D3DPRIMITIVETYPE type, UINT *count, const void *data, UINT stride);
 void look_frame(IDirect3DDevice8 *dev);
 void look_after_draw(IDirect3DDevice8 *dev);
 void look_present_ms(double ms);

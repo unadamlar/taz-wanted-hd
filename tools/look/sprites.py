@@ -1,11 +1,11 @@
-"""Remaster art for the bits Taz's spin throws: a soft dust cloud (replaces resTex/cloudgrey), a faceted rock chunk
+"""Remaster art for Taz's spin and the bits it throws: the tornado's ribbon (replaces resTex/spin), a soft dust cloud (replaces resTex/cloudgrey), a bread crumb
 (replaces resTex/crumb), and the flowers and leaves torn from plants in each original's colours (cartoon flowers with
-four or five round petals; leaves rendered from the Remaster's 3D leaf model). Original procedural work. usage: python3 tools/look/sprites.py <out dir> [preview.png]"""
+four or five round petals; matte veined leaves). Original procedural work. usage: python3 tools/look/sprites.py <out dir> [preview.png]"""
 import os, sys
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(__file__))
-import dds, props3d
+import dds
 
 TEX = os.path.join(os.path.dirname(__file__), '../../extracted/textures')
 
@@ -122,24 +122,36 @@ def flower(petal_rgb, petals=5, n=512, size=0.7, seed=1, middle=(0.88, 0.62, 0.1
 
 
 def crumb(n=128, seed=11):
+    """A bread crumb (the game throws them when Taz eats a sandwich): a lumpy golden chunk with pores and a toasted rim, matte."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
-    z = np.full((n, n), 1e9); fid = np.zeros((n, n), int); normals = []
-    for i in range(16):
-        a = rng.uniform(0, 2 * np.pi); e = rng.uniform(0.55, 0.95)
-        nv = np.array([np.cos(a) * np.sin(e), np.sin(a) * np.sin(e), np.cos(e)])
-        zi = (0.5 - nv[0] * x - nv[1] * y) / max(nv[2], 0.2)
-        better = zi < z; z = np.where(better, zi, z); fid = np.where(better, i, fid); normals.append(nv)
-    mask = (z > 0.0).astype(float)
-    shade = np.array([max(0.0, nv @ LIGHT) for nv in normals])[fid]
-    shade = 0.35 + 0.75 * shade
-    edge = np.abs(blur(fid.astype(float), 1) - fid) > 0.01
-    shade = np.where(edge, shade * 0.75, shade)
-    shade *= 0.93 + 0.07 * rng.standard_normal((n, n)).clip(-1, 1)
-    col = np.array([0.70, 0.44, 0.22])
-    rgb = dds.to_srgb(np.clip(shade[..., None] * col, 0, 1))
-    a = np.clip(blur(mask, 1) * 1.0, 0, 1) * np.clip(1 - np.maximum(np.abs(x), np.abs(y)) ** 10, 0, 1)
-    return np.dstack([rgb, a]).astype(np.float32)
+    lumps = [(0.0, 0.0, 0.52)] + [(d * np.cos(a), d * np.sin(a), r) for a, d, r in
+                                   zip(rng.uniform(0, 2 * np.pi, 7), rng.uniform(0.3, 0.5, 7), rng.uniform(0.22, 0.36, 7))]
+    h = np.max([r * np.sqrt(np.clip(1 - ((x - cx) ** 2 + (y - cy) ** 2) / (r * r), 0, 1)) for cx, cy, r in lumps], 0)
+    mask = (h > 0).astype(float)
+    pores = np.clip(blur((rng.random((n, n)) > 0.97).astype(float), 2) * 7, 0, 1) * mask
+    light = 0.5 + 0.6 * np.clip(0.5 + 0.5 * (shade(blur(h, 2) - 0.03 * pores, n / 2 * 0.8) @ LIGHT), 0, 1) ** 1.3
+    toast = smooth(0.25, 0.0, h)[..., None]  # the crust at the edge
+    col = np.array([0.5, 0.25, 0.04]) * (1 - toast) + np.array([0.24, 0.1, 0.02]) * toast
+    rgb = col * (light * (1 - 0.35 * pores) * (1 + 0.08 * gauss(fbm(n, rng), 1)))[..., None]
+    return np.dstack([dds.to_srgb(np.clip(rgb, 0, 1)), smooth(0.35, 0.65, blur(mask, 1))]).astype(np.float32)
+
+
+def streak(n=256, seed=7):
+    """The tornado's ribbon (replaces resTex/spin; the game tints it brown, white or black and fades its ends): a soft
+    brush stroke of fine wind lines along its length, fuller than the original's thin ramp, tapering to a point at both ends."""
+    rng = np.random.default_rng(seed)
+    v, u = np.mgrid[0:n, 0:n] / n
+    t = np.abs(v * 2 - 1)
+    lines = np.zeros((n, n))
+    for k, amp in ((9, 0.5), (23, 0.3), (61, 0.2)):  # wind lines: bands across the width that drift and swell along the length
+        g = np.asarray(Image.fromarray(rng.random((k, 1)).astype(np.float32)).resize((1, n), Image.BICUBIC))
+        ph = np.asarray(Image.fromarray(rng.uniform(0, 2 * np.pi, (k, 1)).astype(np.float32)).resize((1, n), Image.BICUBIC))
+        lines += amp * np.clip(g + 0.25 * np.sin(2 * np.pi * u + ph), 0, 1)
+    wide = np.sin(np.pi * u) ** 0.4  # one card is one whole ribbon: it swells in the middle and runs out to a point
+    alpha = smooth(1.0, 0.25, t / np.maximum(wide, 1e-3)) * (0.7 + 0.3 * smooth(0.25, 0.75, lines))
+    g = (0.76 + 0.18 * smooth(0.3, 0.8, lines)) * (1.04 - 0.12 * v)  # matte: lighter along the top
+    return np.dstack([g, g, g, alpha]).astype(np.float32)
 
 
 def paint(name):
@@ -154,49 +166,26 @@ def paint(name):
     return np.clip(c * min(1.5, 1 / max(c.max(), 1e-3)), 0, 1)
 
 
-def render(P, N, C, tilt, yaw=0.0, n=256, ss=2):
-    """A lit, outlined sprite of a triangle soup seen from above at tilt degrees, z-buffered."""
-    cy, sy = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
-    Y = np.array([[cy, 0, -sy], [0, 1, 0], [sy, 0, cy]])
-    a = np.radians(tilt)
-    cam = np.array([[1, 0, 0], [0, -np.cos(a), np.sin(a)], [0, np.sin(a), np.cos(a)]])  # screen x right, y down, z to viewer
-    M = cam @ Y
-    p, nr = P @ M.T, N @ M.T
-    lo, hi = p.min(0), p.max(0); s = 0.9 * n * ss / (hi - lo)[:2].max()
-    xy = (p[:, :2] - (lo + hi)[:2] / 2) * s + n * ss / 2
-    m = n * ss
-    h = LIGHT + [0, 0, 1]; h /= np.linalg.norm(h)
-    z = np.full((m, m), -1e9); rgb = np.zeros((m, m, 3)); cov = np.zeros((m, m))
-    T = len(p) // 3
-    for t in range(T):
-        v = xy[3 * t:3 * t + 3]; d = p[3 * t:3 * t + 3, 2]
-        x0, y0 = np.floor(v.min(0)).astype(int).clip(0, m - 1); x1, y1 = np.ceil(v.max(0)).astype(int).clip(0, m - 1)
-        gy, gx = np.mgrid[y0:y1 + 1, x0:x1 + 1] + 0.5
-        e = (v[1, 0] - v[0, 0]) * (v[2, 1] - v[0, 1]) - (v[2, 0] - v[0, 0]) * (v[1, 1] - v[0, 1])
-        if abs(e) < 1e-9: continue
-        w1 = ((gx - v[0, 0]) * (v[2, 1] - v[0, 1]) - (v[2, 0] - v[0, 0]) * (gy - v[0, 1])) / e
-        w2 = ((v[1, 0] - v[0, 0]) * (gy - v[0, 1]) - (gx - v[0, 0]) * (v[1, 1] - v[0, 1])) / e
-        w0 = 1 - w1 - w2
-        inside = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
-        if not inside.any(): continue
-        W = np.stack([w0, w1, w2], -1)
-        zz = W @ d
-        win = inside & (zz > z[y0:y1 + 1, x0:x1 + 1])
-        if not win.any(): continue
-        nn = W[win] @ nr[3 * t:3 * t + 3]; nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
-        nn *= np.where(nn[:, 2:] < 0, -1, 1)  # both sides of a petal lit as seen
-        lam = np.clip(nn @ LIGHT, 0, 1)
-        col = (W[win] @ C[3 * t:3 * t + 3]) * (0.34 + 0.76 * lam)[:, None] + 0.22 * np.clip(nn @ h, 0, 1)[:, None] ** 24
-        z[y0:y1 + 1, x0:x1 + 1][win] = zz[win]
-        rgb[y0:y1 + 1, x0:x1 + 1][win] = col
-        cov[y0:y1 + 1, x0:x1 + 1][win] = 1
-    fill = blur(rgb * cov[..., None], 3 * ss) / np.maximum(blur(cov, 3 * ss), 1e-6)[..., None]
-    rgb = np.where(cov[..., None] > 0, rgb, fill)
-    cov = np.clip((blur(cov, 3 * ss) - 0.5) * 4 + 0.5, 0, 1)  # the polygon corners of the silhouette rounded off
-    rgb = rgb * (0.45 + 0.55 * np.clip((blur(cov, ss) - 0.5) * 3, 0, 1) ** 0.5)[..., None]  # a thin dark rim keeps the shape readable when small
-    rgb = (rgb * cov[..., None]).reshape(n, ss, n, ss, 3).mean((1, 3)); al = cov.reshape(n, ss, n, ss).mean((1, 3))
-    rgb = rgb / np.maximum(al[..., None], 1e-6)
-    return np.dstack([dds.to_srgb(rgb), al]).astype(np.float32)
+def leaf(rgb, n=256, seed=3):
+    """A torn-off leaf lying as the original card does, stalk at the top left: a matte teardrop with a pale midrib, faint
+    side veins, the upper half a little lighter, a dark rim. Toned down like the flowers; no shine."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    a = ((x + y) / np.sqrt(2) + 0.98) / 2.02; w = (y - x) / np.sqrt(2)  # along the leaf from stalk to tip, and across it
+    ac = np.clip(a, 0, 1)
+    W = 1.4 * ac ** 0.55 * (1 - ac) ** 0.75 + 1e-6
+    inside = np.clip(1 - (w / W) ** 2, 0, 1) * (a > 0) * (a < 1)
+    stalk = (np.abs(w) < 0.04) & (a > -0.07) & (a < 0.1)
+    mask = np.maximum(inside > 0, stalk).astype(float)
+    h = 0.1 * np.sqrt(inside) - 0.06 * np.abs(w)  # each half gently domed, folded along the midrib
+    light = 0.45 + 0.6 * np.clip(0.5 + 0.5 * (shade(blur(h, 2), n / 2) @ LIGHT), 0, 1) ** 1.3
+    rib = np.exp(-(w / 0.022) ** 2) * (a < 0.94)
+    veins = (0.5 + 0.5 * np.cos(2 * np.pi * 7 * (a - 0.45 * np.abs(w)))) ** 10 * (np.abs(w) < 0.85 * W) * (a > 0.08)
+    base = np.asarray(rgb) * np.where(w < 0, 1.1, 0.9)[..., None] * (1 + 0.45 * np.maximum(rib, stalk) + 0.16 * veins)[..., None]
+    base = base * (1 + 0.06 * gauss(fbm(n, rng), 1)[..., None])
+    base = 0.8 * (0.85 * base + 0.15 * (base @ [0.3, 0.59, 0.11])[..., None])
+    rgb = base * light[..., None] * (0.45 + 0.55 * smooth(0.5, 0.85, blur(mask, 2)))[..., None]
+    return np.dstack([dds.to_srgb(np.clip(rgb, 0, 1)), smooth(0.35, 0.65, blur(mask, 1))]).astype(np.float32)
 
 
 FLOWERS = {'flowerblue': 4, 'flowerpink': 4, 'fblu': 5, 'fred': 5, 'fpurp': 5, 'fgre': 5}  # petals: the hub's flowers had four
@@ -210,17 +199,12 @@ def half(im):
     return np.dstack([c / np.maximum(a, 1e-6), a]).astype(np.float32)
 
 
-def leaf_sprite(name):
-    P, N, C = props3d.leaf(np.zeros(3), np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), 1.0, 0.55, paint(name), droop=0.15)
-    return render(P, N, C, tilt=70, yaw=40)
-
-
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
-    imgs = {"cloudgrey": half(puff()), "crumb": crumb()}
-    imgs.update({k: half(flower(paint(k), p)) for k, p in FLOWERS.items()}); imgs.update({k: leaf_sprite(k) for k in LEAVES})
+    imgs = {"cloudgrey": half(puff()), "crumb": crumb(), "spin": streak()}
+    imgs.update({k: half(flower(paint(k), p)) for k, p in FLOWERS.items()}); imgs.update({k: leaf(paint(k)) for k in LEAVES})
     for name, im in imgs.items():
-        dds.write_dxt(os.path.join(out, name + ".dds"), dds.mips(im) if name == "cloudgrey" else dds.mips(im, cut=0.5), b"DXT5")
+        dds.write_dxt(os.path.join(out, name + ".dds"), dds.mips(im) if name in ("cloudgrey", "spin") else dds.mips(im, cut=0.5), b"DXT5")
     if len(sys.argv) > 2:
         from PIL import Image
         row = []
