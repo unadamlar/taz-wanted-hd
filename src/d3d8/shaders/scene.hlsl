@@ -439,7 +439,7 @@ float4 ps_water(V2P i, float2 vpos : VPOS, out float z : DEPTH) : COLOR
     float3 a = detail_normal(p + float2(0.021, 0.013) * t), b = detail_normal(p * 1.7 - float2(0.017, 0.026) * t);
     float3 n = normalize(float3(a.x + b.x, 2.5, -a.y - b.y));
     float bed = tex2D(DEPTH, (vpos + 0.5) * SCREEN.xy).r;
-    float depth = max(bed - i.wp.w, 0);
+    float depth = bed < 1.5 ? 1e5 : max(bed - i.wp.w, 0);  // nothing drawn there: open sea under the sky
     float clear = FOG.y * exp(-depth * 0.0012);  // water_clarity: what shows through, looking straight down
     float shore = saturate(depth * 0.02);
     float fres = 0.03 + 0.97 * pow(1 - saturate(dot(n, v)), 5);

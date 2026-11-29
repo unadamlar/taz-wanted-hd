@@ -1344,7 +1344,7 @@ void hd_shadow_begin(hd_dev d)
     // The whole level's additions, plus a margin: a stable map made once.
     float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f }, ctr[3], hw = 0;
     for (UINT i = 0; i < nchunks; i++)
-        for (int a = 0; a < 3; a++) {
+        for (int a = 0; a < 3 && chunks[i].hi[0] - chunks[i].lo[0] < 1e6f; a++) { // not an open sea: it casts nothing
             if (chunks[i].lo[a] < lo[a]) lo[a] = chunks[i].lo[a];
             if (chunks[i].hi[a] > hi[a]) hi[a] = chunks[i].hi[a];
         }
