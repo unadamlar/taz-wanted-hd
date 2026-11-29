@@ -907,6 +907,24 @@ LEVELS["safari"]["card_models"] = tuple(x for x in LEVELS["safari"]["card_models
 LEVELS["safari"]["hang_skirts"] = {"safari/textures/safarifringe03": ("safari/textures/pestsaf04", "9c20e0"),
                                    "safari/textures/safarifringe04": ("safari/textures/pestsaf05", "448fda")}
 LEVELS["safari"]["clusters"] = ((("safari/textures/plantspike*",), "spike"), (("safari/textures/safarifringe0[34]",), "hang"))
+# The race's copy was made before the story level's hanging skirts were added; cover all four colours.
+LEVELS["rcsafari"]["hang_skirts"] = {"rcsafari/textures/safarifringe": ("rcsafari/textures/*", "009410"),
+                                     "rcsafari/textures/safarifringe02": ("rcsafari/textures/*", "6bce08"),
+                                     "rcsafari/textures/safarifringe03": ("rcsafari/textures/pestsaf04", "9c21de"),
+                                     "rcsafari/textures/safarifringe04": ("rcsafari/textures/*", "428cd6")}
+LEVELS["rcsafari"]["clusters"] = ((("rcsafari/textures/safarifringe*",), "hang"),)
+LEVELS["rcsafari"]["paint_lawns"] = {p.replace("safari/", "rcsafari/", 1): c for p, c in LEVELS["safari"]["paint_lawns"].items()}
+LEVELS["detasmania"]["rules"] = [("detasmania/textures/poof0[67]", "lit")] + LEVELS["detasmania"]["rules"]
+LEVELS["detasmania"]["hang_skirts"] = {"detasmania/textures/poof06": ("detasmania/textures/poof0[0-5]", "c6ceff"),
+                                       "detasmania/textures/poof07": ("detasmania/textures/poof0[0-5]", "525ae7")}
+LEVELS["detasmania"]["clusters"] = ((("detasmania/textures/poof0[67]",), "hang"),)
+LEVELS["zooboss"]["rules"] = [("zooboss/textures/grassy", "drip")] + LEVELS["zooboss"]["rules"]
+LEVELS["zooboss"]["materials"] += ("ivy",)
+# Green paint on lower cliffs and island sides is separate from the already modelled cliff-top sod lips.
+_MOSS_PAINT = ("tazunder*", "tazwall0[478]", "tazwall1[012]", "tazvolc1[012]a", "rock_big*")
+LEVELS["tazhub"]["paint_moss"] = {"tazhub/textures/" + p: None for p in _MOSS_PAINT}
+LEVELS["tazhub"]["paint_moss"]["tazhub/textures/tazwall04a"] = "tazhub/textures/tazwall04"  # its replacement rock paint has a lower tuft
+LEVELS["frontend"]["paint_moss"] = {"frontend/textures/" + p: None for p in _MOSS_PAINT + ("tazwall0[1-6]a",)}
 LEVELS["cityboss"]["card_models"] = (("cityboss/textures/cbfloodstand", "iron"),)
 LEVELS["cityboss"]["clusters"] = ((("cityboss/textures/metalballtubes*",), "grille"),)
 LEVELS["cityboss"]["card_paint"] = True  # panels and truss in the colours the game draws the cards in: deep blue, violet, gold
@@ -941,3 +959,7 @@ LEVELS["frontend"].update(out="menufix/pass1", desaturate=0.0,
                           tints=dict(LEVELS["frontend"]["tints"], leaves=(1.25, 1.6, 0.8), leaf_core=(1.25, 1.6, 0.8)))
 LEVELS["frontend"]["look"]["grade"]["bloom"] = 0.0
 LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_keep=ZOO_REBUILT_KEEP)
+for _level in ("tazhub", "frontend", "rcsafari", "detasmania"):
+    _cfg = LEVELS[_level]
+    _cfg["tiles"] = dict(_cfg["tiles"], d_moss=dict(made="turf", period=0.65, px=512, detail=0.5, triplanar=True, two_sided=True, rough=0.94, normal=0.55))
+    _cfg["materials"] = _cfg["materials"] + ("d_moss",)

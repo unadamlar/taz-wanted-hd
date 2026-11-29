@@ -89,7 +89,7 @@ MATS = {  # name: albedo, has normal, kind, flags, tile (game units, 0 = mesh UV
 for name, t in LEVEL.get("tiles", {}).items():
     TILES[name] = ((lambda n=name, t=t: kit.mat_texset(t.get("set", n), SC, t["period"], t.get("sat", 1.0), t.get("val", 1.0),
                                                        t.get("tint", (1.0, 1.0, 1.0)), t["rough"])), t["period"] * SC, t["px"], False)
-    MATS[name] = (name, True, OPAQUE, TRIPLANAR if t.get("triplanar") else 0, TILES[name][1] * K, (2, 2, 2) if "detail" in t else (1, 1, 1),
+    MATS[name] = (name, True, OPAQUE, (TRIPLANAR if t.get("triplanar") else 0) | (TWO_SIDED if t.get("two_sided") else 0), TILES[name][1] * K, (2, 2, 2) if "detail" in t else (1, 1, 1),
                   t["rough"], t.get("normal", 1.0), 0)
 for name, (tint, rough) in LEVEL.get("flats", {}).items():
     MATS[name] = ("", False, OPAQUE, 0, 1000.0, tint, rough, 0, 0)
@@ -107,7 +107,7 @@ if "dome" in LEVEL:
 MATS["leaves_tint"] = ("leaves_tint", False, CARD, TWO_SIDED | WIND, 0.0, (1, 1, 1), 0.75, 0, 0.5)  # grey leaves: a bush's colour is its vertex colour
 if "materials" in LEVEL and LEVEL.get("card_models"):  # real 3D stand-ins for painted cards: flowers and boards are flat colour
     LEVEL["materials"] = tuple(LEVEL["materials"]) + ("prop",) + (("leaves", "leaf_core", "leaves_tint") if any(k == "bush" for _, k in LEVEL["card_models"]) else ())
-if "materials" in LEVEL and (LEVEL.get("cacti") or LEVEL.get("clusters") or LEVEL.get("turf_edges") or LEVEL.get("buildings")):
+if "materials" in LEVEL and (LEVEL.get("cacti") or LEVEL.get("clusters") or LEVEL.get("turf_edges") or LEVEL.get("paint_moss") or LEVEL.get("buildings")):
     LEVEL["materials"] = tuple(LEVEL["materials"]) + ("prop",)
 if "board_tint" in LEVEL:  # rebuilt painted boards: lit like props, brightened to the paint the game drew
     MATS["board"] = (*MATS["prop"][:5], LEVEL["board_tint"], *MATS["prop"][6:])
@@ -693,8 +693,9 @@ def solid_proto(name, parts, mat, colour=None):
     return add_proto(name, p, n, c.reshape(-1, 3), np.zeros((len(p), 2), np.float32), np.full(len(p), MAT_ID[mat]))
 
 
-def game_faces(wanted, with_labels=False):
-    """Unique faces in game space, with UVs, whose role or texture passes `wanted`; optionally append the texture label."""
+def game_faces(wanted, with_labels=False, original_names=False):
+    """Unique faces in game space, with UVs, whose role or texture passes `wanted`; optionally append the texture label.
+    original_names also finds dressed surfaces whose material changed, such as the lawn behind a curtain."""
     faces = {}
     for coll in dress.GAME_COLLS:
         for o in (bpy.data.collections[coll].objects if coll in bpy.data.collections else []):
@@ -705,6 +706,8 @@ def game_faces(wanted, with_labels=False):
             for f in o.data.polygons:
                 m = o.data.materials[f.material_index]
                 label = dress.base_name(m.name.split(":", 1)[-1]) if m else ""
+                if original_names and m and not m.name.startswith(("lit:", "lit+:")):
+                    label = dress.base_name(o.name)
                 if m and wanted(label):
                     c = [(np.array(o.data.vertices[o.data.loops[l].vertex_index].co) @ M[:3, :3].T + M[:3, 3]) * K for l in f.loop_indices]
                     face = (np.array(c), [tuple(np.round(uv[l].uv, 2)) for l in f.loop_indices])
@@ -1931,7 +1934,7 @@ if cfg["cards"] or cfg["soft"]:
         for d in ds:
             solids.setdefault((solid.key_of(d[4]), d[0]), pi)  # the same model can come in several paints
 
-CARD_UP_SHARE = {"spike": 1.01, "grille": 1.01, "lip": 0.5, "fringe": 0.5, "hang": 0.5, "turf": 0.9}  # how much of a card may face up and still count
+CARD_UP_SHARE = {"spike": 1.01, "grille": 1.01, "lip": 0.5, "fringe": 0.5, "hang": 0.98, "turf": 0.9}  # curtains also follow sloping ledges
 PER_CARD = ("icicles", "grille", "lip", "fringe", "hang", "turf")  # kinds built card by card, not one model per cluster
 
 
@@ -2158,16 +2161,42 @@ def cluster_geo(kind, T, labs, rng):
 
 
 def _sample_faces(pat):
-    tris = [c[[0, i, i + 1]] for c, _ in game_faces(lambda l: fnmatch.fnmatch(l, pat)) for i in range(1, len(c) - 1)]
+    tris = [c[[0, i, i + 1]] for c, _ in game_faces(lambda l: fnmatch.fnmatch(l, pat), original_names=True) for i in range(1, len(c) - 1)]
     if not tris:
         return np.zeros((0, 3))
     T_ = np.array(tris)
+    n_ = -np.cross(T_[:, 1] - T_[:, 0], T_[:, 2] - T_[:, 0])
+    T_ = T_[n_[:, 1] > 0.25 * np.linalg.norm(n_, axis=1)]  # find the top behind a curtain, not the curtain itself
     # dense grid of barycentric samples on every plateau triangle so every edge card finds interior points right behind it
     bc = np.array([(i / 5, j / 5, 1 - (i + j) / 5) for i in range(6) for j in range(6 - i)])
     return np.einsum("kj,njc->nkc", bc, T_).reshape(-1, 3)
 
 
-hang_pts = {top_pat: _sample_faces(top_pat) for top_pat, _ in LEVEL.get("hang_skirts", {}).values()}
+hang_pts = {pat: _sample_faces(pat) for pat in dict.fromkeys(p for p, _ in LEVEL.get("hang_skirts", {}).values())}
+
+for label in sorted(tex_hash):
+    rule = next((mask for pat, mask in LEVEL.get("paint_moss", {}).items() if fnmatch.fnmatch(label, pat)), False)
+    if rule is False: continue
+    faces = game_faces(lambda name: name == label)
+    ts, us, normal_at = [], [], collections.defaultdict(lambda: np.zeros(3))
+    for p, uv in faces:
+        for k in range(1, len(p) - 1):
+            tri = p[[0, k, k + 1]]
+            n = -np.cross(tri[1] - tri[0], tri[2] - tri[0])
+            if abs(n[1]) > 0.7 * np.linalg.norm(n): continue  # walkable tops get their own grass
+            n[1] = 0
+            n /= max(np.linalg.norm(n), 1e-9)
+            ts.append(tri)
+            us.append(np.array(uv)[[0, k, k + 1]] * [1, -1] + [0, 1])
+            for v in tri: normal_at[tuple(np.round(v, 1))] += n
+    if not ts: continue
+    print("export: modelling painted moss", label, len(ts), "source triangles", flush=True)
+    ns = np.array([[normal_at[tuple(np.round(v, 1))] for v in t] for t in ts])
+    ns /= np.maximum(np.linalg.norm(ns, axis=2, keepdims=True), 1e-9)
+    moss = props3d.painted_moss(np.array(ts), np.array(us), ns, game_rgba(rule or label))
+    if moss is not None:
+        p, n, c = moss
+        place_static("moss_" + label.rsplit("/", 1)[1], p, n, np.zeros((len(p), 2)), c, MAT_ID.get("d_moss", MAT_ID["prop"]))
 
 if LEVEL.get("turf_edges"):
     # Opaque cliff paint needs an overlay, rather than hiding the whole cliff like a cutout card.
@@ -2273,7 +2302,8 @@ for pats, kind in LEVEL.get("clusters", ()):  # cards that together draw one tre
         if geo is None:
             continue
         p, n, c = geo
-        g = (p.astype(np.float32), n.astype(np.float32), dds.to_linear(np.clip(c, 0, 1)).astype(np.float32), np.zeros((len(p), 2), np.float32), np.full(len(p), MAT_ID["prop"]))
+        g = (p.astype(np.float32), n.astype(np.float32), dds.to_linear(np.clip(c, 0, 1)).astype(np.float32), np.zeros((len(p), 2), np.float32),
+             np.full(len(p), MAT_ID.get("d_moss", MAT_ID["prop"]) if kind == "hang" else MAT_ID["prop"]))
         n_ += len(p) // 3
         if solid._identity(members[0][1][1]):
             static_parts.append(g)

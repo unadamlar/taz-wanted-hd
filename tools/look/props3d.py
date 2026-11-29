@@ -629,6 +629,96 @@ def painted_turf(triangles, uvs, normals, depth, grass, soil, rng):
     return _faces(*zip(*parts)) if parts else None
 
 
+def painted_moss(triangles, uvs, normals, rgba, colour=(0.28, 0.60, 0.12), spacing=32.0):
+    """Rounded, textured moss colonies over green paint on opaque cliff faces. Clip to the source UVs,
+    build out horizontally, and leave the wall and every walkable height in place."""
+    rgba = rgba[::max(1, max(rgba.shape[:2]) // 256), ::max(1, max(rgba.shape[:2]) // 256)]
+    r, g, b, a = rgba.transpose(2, 0, 1)
+    mask = (g > 1.2 * r) & (g > 1.2 * b) & (g > 0.10) & (a > 0.5)
+    if not mask.any():
+        return None
+    def neighbours(x):
+        pad = np.pad(x, ((1, 1), (0, 0)), mode="edge")
+        return [np.roll(pad[j:j + x.shape[0]], i, 1) for j in range(3) for i in (-1, 0, 1)]
+    for _ in range(2):  # bury the dark outline as well as the green fill
+        mask = np.maximum.reduce(neighbours(mask))
+    distance, inside = np.zeros(mask.shape, float), mask.copy()
+    for _ in range(20):
+        distance += inside
+        inside = np.minimum.reduce(neighbours(inside))
+    h, w = mask.shape
+    def sample(uv):
+        x, y = (uv[:, 0] % 1) * w, np.clip(uv[:, 1] * h - 0.5, 0, h - 1)
+        ix, iy = np.floor(x).astype(int), np.floor(y).astype(int)
+        dx, dy = x - ix, y - iy
+        return ((1 - dy) * ((1 - dx) * distance[iy, ix % w] + dx * distance[iy, (ix + 1) % w]) +
+                dy * ((1 - dx) * distance[np.minimum(iy + 1, h - 1), ix % w] + dx * distance[np.minimum(iy + 1, h - 1), (ix + 1) % w]))
+    def clip(poly, axis, at, sign):
+        out = []
+        for aa, bb in zip(poly, np.roll(poly, -1, axis=0)):
+            da, db = sign * (aa[axis] - at), sign * (bb[axis] - at)
+            if da >= 0: out.append(aa)
+            if (da < 0) != (db < 0): out.append(aa + (bb - aa) * da / (da - db))
+        return np.array(out)
+    parts, tufts = [], set()
+    colour = np.asarray(colour)
+    for p, uv, ns in zip(triangles, uvs, normals):
+        axis = p[1] - p[0]
+        fn = np.cross(axis, p[2] - p[0])
+        if np.linalg.norm(fn) < 1e-6: continue
+        axis /= np.linalg.norm(axis)
+        side = np.cross(fn / np.linalg.norm(fn), axis)
+        xy = (p - p[0]) @ np.array([axis, side]).T
+        inv = np.linalg.inv(np.c_[xy, np.ones(3)])
+        # A metric grid stays bounded even when the source UV triangle is almost a line.
+        lo, hi = xy.min(0), xy.max(0)
+        tex = np.c_[uv, np.ones(3)]
+        if abs(np.linalg.det(tex)) < 1e-10: continue
+        frame = np.linalg.inv(tex) @ p
+        pixel = min(np.linalg.norm(frame[0]) / w, np.linalg.norm(frame[1]) / h)
+        for x in np.arange(np.floor(lo[0] / spacing) * spacing, hi[0], spacing):
+            strip = clip(clip(xy, 0, x, 1), 0, x + spacing, -1)
+            if len(strip) < 3: continue
+            ys = np.arange(np.floor(strip[:, 1].min() / spacing) * spacing, strip[:, 1].max(), spacing)
+            for y in ys:
+                poly = clip(strip, 1, y, 1)
+                if len(poly) < 3: continue
+                poly = clip(poly, 1, y + spacing, -1)
+                if len(poly) < 3: continue
+                bc = np.c_[poly, np.ones(len(poly))] @ inv
+                poly = clip(np.c_[poly, sample(bc @ uv)], 2, 0.45, 1)
+                if len(poly) < 3: continue
+                bc = np.c_[poly[:, :2], np.ones(len(poly))] @ inv
+                q, n = bc @ p, bc @ ns
+                n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+                edge = np.clip((poly[:, 2] - 0.45) * pixel / 18, 0, 1)
+                ripple = np.sin(q[:, 0] / 47 + np.sin(q[:, 2] / 37)) * np.sin(q[:, 1] / 39)
+                fine = np.sin(q[:, 0] / 9 + q[:, 1] / 7 + np.sin(q[:, 2] / 11))
+                lift = 3 + np.minimum(poly[:, 2] * pixel * 0.8, 40) + edge * (8 * ripple + 3 * fine)
+                q += n * lift[:, None]
+                c = colour * (0.88 + 0.12 * ripple + 0.08 * fine)[:, None]
+                root, out = q.mean(0), n.mean(0)
+                key = tuple(np.floor(root / 64).astype(int))
+                seed = float(np.sin(np.dot(key, [12.9898, 78.233, 37.719])) * 43758.5453) % 1
+                if poly[:, 2].mean() > 2 and key not in tufts and seed < 0.35 and np.linalg.norm(out) > 0.5:
+                    tufts.add(key)
+                    out /= np.linalg.norm(out)
+                    side = np.cross(out, [0, 1, 0])
+                    for turn in (-0.45, 0.0, 0.45):
+                        d = out * 0.55 + side * turn - [0, 0.75, 0]
+                        d /= np.linalg.norm(d)
+                        bp, bn = _blade(root + out * 5, d, side, 24 + 22 * seed, 2.5, 0.65, 0.1, steps=4, round_tip=0.4)
+                        parts.append((bp, bn, np.broadcast_to(colour * (0.82 + 0.25 * seed), bp.shape)))
+                for k in range(1, len(q) - 1):
+                    ix = [0, k, k + 1]
+                    fn = np.cross(q[k] - q[0], q[k + 1] - q[0])
+                    ln = np.linalg.norm(fn)
+                    if ln < 1e-6: continue
+                    fn *= (1 if fn @ n[ix].mean(0) >= 0 else -1) / ln
+                    parts.append((q[ix], np.tile(fn, (3, 1)), np.clip(c[ix], 0, 1)))
+    return _faces(*zip(*parts)) if parts else None
+
+
 def grille(rect, cell, frame, pitch, bar, x0, frame_col, wire_col, edge_col):
     """A welded mesh panel in a card's metric frame (x along u, y along v, z out): a bevelled frame with bolt heads on both
     faces and a diagonal lattice of straps (wide bars) or wires inside, one direction over the other. cell: the world size

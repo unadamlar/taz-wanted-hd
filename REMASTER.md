@@ -192,8 +192,7 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   at `~/Games/taz-agents/play-backup-2026-11-29-tazedge-aqua`. Review: `extracted/look/reports/step8/tazedge-aqua-review.jpg`.
   Checked: fixed views, running/spinning, F11, pause, quickload, resize and level changes. One uncapped fixed-view spot
   measurement at 2880x1800: 6.95 ms/frame, look code 2.75 ms; no controlled before/after performance comparison.
-- Remaining art work: other flat or boxy buildings across the hubs and levels. Ground-level painted lawn/path joins and
-  isolated green tufts painted on the Taz hub's lower cliffs are separate from the cliff-top lip treatment.
+- Remaining art work: other flat or boxy buildings across the hubs and levels, and ground-level painted lawn/path joins.
 - Wild West station (scene 13): its roof now has separate lapped blue metal sheets, folded seams, washers and hex bolts,
   with timber fascia. The ticket office has individual green clapboards and its gold base band. The model follows the
   original roof tiers and splayed walls; the platform, steps, doors, clock tower, signs and train keep their game geometry.
@@ -207,10 +206,24 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   tiles match the previous export. Geometry and the 1.26M scene triangle count stay the same. Verified close/wide views,
   F11, level reloads and two display resets, then installed in `play` (backup `play-backup-2026-11-29-station-texture`).
   Comparison: `extracted/look/reports/step9/station-texture/texture-review.jpg` (previous finish left, textured right).
-- Next moss pass (user request, 2026-11-29): audit all hanging-moss graphics, starting with Tazland's remaining original
-  zigzag bands and curtains. Upgrade every matching hanging-moss use across the levels in one pass with the reusable
-  `hang_moss()` treatment; inventory the texture families and placements, including those outside the earlier cliff-top
-  turf-lip work. Verify coverage in game so isolated skirts are not missed.
+- Remaining moss pass (2026-11-29): the texture and captured-geometry audit found 324 unfinished curtains in the safari
+  race and Detasmania, plus three curved ledge runs in the zoo boss arena. The race and Detasmania use `hang_moss()`;
+  the zoo boss gets leafy ledge moss and vines along 20 top edges. All seven original curtain textures are hidden.
+  This includes 36 angled race pieces the old filter skipped. The shared drip edge finder follows the painted UV top
+  along sloping ledges and takes each edge's outward direction from its own face. Curtain parent samples use
+  upward-facing ledge surfaces, retaining their original names after lawn materials change during dressing. The race
+  has no blue `pestsaf05` plateau material, so its blue curtains use nearby ledges instead.
+- Tazland's lower cliffs and island sides now have rounded moss colonies over green paint: 17 used texture families in
+  scene 18 and 14 in the menu islands (scene 1). The reusable `paint_moss` rules clip `painted_moss()` geometry to source
+  UV masks, add horizontal relief, surface grain and short trailing tufts, and retain the original walkable heights and
+  collision surfaces. The six approved upper sod lips and the menu's existing trees and turf remain.
+  Data: `extracted/look/moss/<level>/runtime/sceneNN`; scene totals about 5.50M (Tazland), 3.51M (menu), 3.84M (race),
+  0.79M (Detasmania), and 2.35M (zoo boss), all below 8M. Reports and coverage inventory: `extracted/look/reports/step9/moss/`.
+- Visually checked in the private `moss` copy, including all curtain colours, angled pieces, cliff patches, menu islands
+  and zoo ledges. Movement/spin, F5/F9, F11, pause, level round trips and four resolution resets passed under Proton;
+  final geometry and hidden-texture checks passed. Installed scenes 1, 7, 18, 26 and 29 into `play`, with file hashes
+  matched to the tested data. Backup: `~/Games/taz-agents/play-backup-2026-11-29-moss`. Comparison:
+  `extracted/look/reports/step9/moss/review.jpg` (before left, after right). No full playthrough or performance comparison.
 
 ## Step 9 reliability (2026-11-29)
 

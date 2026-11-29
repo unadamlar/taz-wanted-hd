@@ -368,6 +368,31 @@ def blender_main(argv):
                         out.append((a_, b_))
             return out
 
+        def curtain_polyline(ob, isl):
+            """The painted top edge follows sloping and curved ledges, where a single maximum height misses it."""
+            me, M = ob.data, ob.matrix_world
+            uv = me.uv_layers[0].data
+            loops = [l for pi in isl for l in me.polygons[pi].loop_indices]
+            v = np.array([uv[l].uv.y for l in loops])
+            z = np.array([(M @ me.vertices[me.loops[l].vertex_index].co).z for l in loops])
+            def away(pi):
+                n = M.to_3x3() @ me.polygons[pi].normal
+                return Vector((n.x, n.y, 0)).normalized() if n.xy.length > 1e-3 else Vector((1, 0, 0))
+            if np.ptp(v) < 1e-5:
+                return [(a_, b_, away(isl[0])) for a_, b_ in rail_polyline(ob, isl, z.max())]
+            lo, hi = v.min(), v.max()
+            top = hi if z[v > hi - 1e-4].mean() >= z[v < lo + 1e-4].mean() else lo
+            out = []
+            for pi in isl:
+                ls = list(me.polygons[pi].loop_indices)
+                for a_, b_ in zip(ls, ls[1:] + ls[:1]):
+                    if abs(uv[a_].uv.y - top) > 1e-4 or abs(uv[b_].uv.y - top) > 1e-4:
+                        continue
+                    a_, b_ = (M @ me.vertices[me.loops[l].vertex_index].co for l in (a_, b_))
+                    if (a_ - b_).length > 0.3:
+                        out.append((a_, b_, away(pi)))
+            return out
+
         def poly_mask(ob, wanted):
             rr = slot_roles[ob.name] + ["hidden"] * (len(ob.material_slots) - len(slot_roles[ob.name]))
             mi = np.zeros(len(ob.data.polygons), np.int32)
@@ -723,9 +748,7 @@ def blender_main(argv):
         for ob in live:  # painted grass drips over ledges: vines and a grassy lip along their top edge instead
             m = poly_mask(ob, ("drip",))
             for isl, lo, hi in kit.islands(ob, m) if m.any() else ():
-                nrm = ob.matrix_world.to_3x3() @ ob.data.polygons[isl[0]].normal
-                away = Vector((nrm.x, nrm.y, 0)).normalized() if nrm.xy.length > 1e-3 else Vector((1, 0, 0))
-                edges += [(a_, b_, away) for a_, b_ in rail_polyline(ob, isl, hi.z)]
+                edges += curtain_polyline(ob, isl)
             hide_faces(ob, m)
         vines = [v for v in (kit.scatter_vines(edges + vine_edges, SCALE, seed=5, per_m=3.0 if overlay else 5.0),
                              kit.scatter_ledge_moss(edges, SCALE, seed=6) if edges else None) if v] if edges or vine_edges else []
