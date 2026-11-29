@@ -194,6 +194,18 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
   measurement at 2880x1800: 6.95 ms/frame, look code 2.75 ms; no controlled before/after performance comparison.
 - Remaining art work: other flat or boxy buildings across the hubs and levels. Ground-level painted lawn/path joins and
   isolated green tufts painted on the Taz hub's lower cliffs are separate from the cliff-top lip treatment.
+- Wild West station (scene 13): its roof now has separate lapped blue metal sheets, folded seams, washers and hex bolts,
+  with timber fascia. The ticket office has individual green clapboards and its gold base band. The model follows the
+  original roof tiers and splayed walls; the platform, steps, doors, clock tower, signs and train keep their game geometry.
+  `buildings.py` builds the 34,725-triangle replacement from captured faces. Named face groups in `export.py` keep each
+  roof texture's triangles separate, so neighbouring tiers cannot pair across a seam. Scene total: about 1.26M triangles.
+  Data: `extracted/look/station/runtime/scene13`. Verified front, roof, platform and gable views, movement/jump,
+  F5/F9, F11, pause, two display resets and a level round trip under Proton. Installed into `play` after visual review;
+  backup: `~/Games/taz-agents/play-backup-2026-11-29-station`. Review: `extracted/look/reports/step9/buildings/station-review.jpg`.
+- Next moss pass (user request, 2026-11-29): audit all hanging-moss graphics, starting with Tazland's remaining original
+  zigzag bands and curtains. Upgrade every matching hanging-moss use across the levels in one pass with the reusable
+  `hang_moss()` treatment; inventory the texture families and placements, including those outside the earlier cliff-top
+  turf-lip work. Verify coverage in game so isolated skirts are not missed.
 
 ## Step 9 reliability (2026-11-29)
 

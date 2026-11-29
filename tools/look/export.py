@@ -693,8 +693,8 @@ def solid_proto(name, parts, mat, colour=None):
     return add_proto(name, p, n, c.reshape(-1, 3), np.zeros((len(p), 2), np.float32), np.full(len(p), MAT_ID[mat]))
 
 
-def game_faces(wanted):
-    """Unique faces in game space, with their UVs, of the capture's surfaces whose role or texture passes `wanted`."""
+def game_faces(wanted, with_labels=False):
+    """Unique faces in game space, with UVs, whose role or texture passes `wanted`; optionally append the texture label."""
     faces = {}
     for coll in dress.GAME_COLLS:
         for o in (bpy.data.collections[coll].objects if coll in bpy.data.collections else []):
@@ -704,9 +704,11 @@ def game_faces(wanted):
             uv = o.data.uv_layers[0].data
             for f in o.data.polygons:
                 m = o.data.materials[f.material_index]
-                if m and wanted(dress.base_name(m.name.split(":", 1)[-1])):
+                label = dress.base_name(m.name.split(":", 1)[-1]) if m else ""
+                if m and wanted(label):
                     c = [(np.array(o.data.vertices[o.data.loops[l].vertex_index].co) @ M[:3, :3].T + M[:3, 3]) * K for l in f.loop_indices]
-                    faces[tuple(sorted(tuple(np.round(q, 1)) for q in c))] = (np.array(c), [tuple(np.round(uv[l].uv, 2)) for l in f.loop_indices])
+                    face = (np.array(c), [tuple(np.round(uv[l].uv, 2)) for l in f.loop_indices])
+                    faces[tuple(sorted(tuple(np.round(q, 1)) for q in c))] = (*face, label) if with_labels else face
     return list(faces.values())
 
 
@@ -1035,7 +1037,17 @@ if "buildings" in LEVEL:  # modelled buildings; the game's own are hidden throug
     import buildings
     for b_cfg in LEVEL["buildings"].values():  # a builder that redraws the game's own faces asks for them by texture
         if "faces" in b_cfg:
-            b_cfg["game"] = [b_c for b_c, _ in game_faces(lambda b: any(fnmatch.fnmatch(b, pat) for pat in b_cfg["faces"]))]
+            def building_faces(patterns, grouped=False):
+                b_game = game_faces(lambda b: any(fnmatch.fnmatch(b, pat) for pat in patterns), with_labels=grouped)
+                if not grouped:
+                    return [b_c for b_c, _ in b_game]
+                groups = collections.defaultdict(list)
+                for b_c, _, b_label in b_game:
+                    groups[b_label].append(b_c)
+                return groups
+            b_faces = b_cfg["faces"]
+            b_cfg["game"] = ({key: building_faces(patterns, grouped=True) for key, patterns in b_faces.items()}
+                             if isinstance(b_faces, dict) else building_faces(b_faces))
     for b_name, b_parts in buildings.build(LEVEL["buildings"]).items():
         for b_mat, b_geo in b_parts.items():
             place_static("%s_%s" % (b_name, b_mat), *b_geo, MAT_ID[b_mat])

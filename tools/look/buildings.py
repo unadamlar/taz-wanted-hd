@@ -1082,7 +1082,93 @@ def lagoon_castle(cfg):
     return M.done()
 
 
-BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle, "temple": temple, "ice_gate": ice_gate, "lagoon_castle": lagoon_castle}
+def station(cfg):
+    """The west hub's bent sheet-metal roof and clapboard ticket office. The captured roof tiers supply the
+    envelope, while individual lapped metal sheets, seams, fasteners and timber make the construction visible.
+    The clock tower, signs, platform and entrance keep their own geometry."""
+    M = Mesh(62)
+    blue = [srgb(c) for c in ("#4782c9", "#48467f", "#507db5", "#3f679f")]
+    seam, iron, wood = srgb("#7395c4"), srgb("#b3ab8e"), srgb("#5d351d")
+
+    def triangles(faces):
+        return [np.asarray(f)[[0, k, k + 1]] for f in faces for k in range(1, len(f) - 1)]
+
+    # Coplanar triangles across a tier's real seams must not pair into crossed quads.
+    roof_quads = [q for faces in cfg["game"]["roof"].values() for q in merge_quads(triangles(faces))]
+    for q in roof_quads:
+        F = Face(q, (0, 1, 0))
+        # The dark underside closes the seams and keeps the original collision envelope covered.
+        M.quad("d_iron", q, blue[1] * 0.65, F.n)
+        M.quad("d_plank", q - F.n * 16, wood, -F.n)
+        across = max(1, round(F.w / 460))
+        courses = max(1, round(F.h / 420))
+        for row in range(courses):
+            v0, v1 = row / courses, min(1.0, (row + 1) / courses + 28 / F.h)
+            # Alternate the joints of neighbouring courses, including half sheets at the gables.
+            cuts = sorted({0.0, 1.0, *[min(1.0, max(0.0, (i + (0.5 if row % 2 else 0)) / across)) for i in range(across + 1)]})
+            upper = [u if u in (0, 1) else u + M.rng.uniform(-48, 48) / F.w for u in cuts]
+            for col, (u0, u1) in enumerate(zip(cuts, cuts[1:])):
+                if (u1 - u0) * F.w < 30:
+                    continue
+                colour = M.tone(blue[(col + row + round(q.mean(0)[2] / 1800)) % len(blue)], 0.055)
+                # The downhill edge stands proud of the uphill end, like a folded sheet lapping its neighbour.
+                ut0, ut1 = upper[col:col + 2]
+                top = [F.at(u0, v0, 26), F.at(u1, v0, 26), F.at(ut1, v1, 9), F.at(ut0, v1, 9)]
+                lower = [p - F.n * 7 for p in top]
+                M.loft("d_iron", [lower, top], colour)
+                M.beam("d_iron", top[0] + F.n * 3, top[1] + F.n * 3, (10, 7), seam * 0.85, bevel=2, up=F.n)
+                # A folded standing seam runs up each sheet; it is narrower than the painted pale stripe.
+                M.beam("d_iron", top[0] + F.n * 2, top[3] + F.n * 2, (8, 12), colour * 0.8, bevel=2, up=F.n)
+                for v, lift, left, right in ((v0 + 24 / F.h, 26, u0, u1), (v1 - 24 / F.h, 10, ut0, ut1)):
+                    for u in (left + 24 / F.w, right - 24 / F.w):
+                        p = F.at(u, v, lift)
+                        M.tube("prop", [p, p + F.n * 3], 16, iron * 0.55, sides=8)
+                        M.tube("prop", [p + F.n * 3, p + F.n * 11], 11, iron, sides=6)
+        # Sawn fascia under each tier: the metal sheets sit above it, with visible depth at the eaves.
+        M.beam("d_plank", q[0] - F.n * 20, q[1] - F.n * 20, (48, 40), wood, bevel=7, up=F.n)
+
+    # Clip each captured wall triangle into horizontal clapboards. Using the original points keeps the
+    # splayed walls and the ticket openings exact; adjoining triangles use the same board colour and profile.
+    green, pale, base = srgb("#7a9d24"), srgb("#d8be59"), srgb("#b5a253")
+
+    def clip(poly, y, above):
+        out = []
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            ia, ib = (a[1] >= y, b[1] >= y) if above else (a[1] <= y, b[1] <= y)
+            if ia: out.append(a)
+            if ia != ib: out.append(a + (b - a) * ((y - a[1]) / (b[1] - a[1])))
+        return out
+
+    for t in triangles([f for faces in cfg["game"]["siding"].values() for f in faces]):
+        n = np.cross(t[1] - t[0], t[2] - t[0])
+        n /= max(np.linalg.norm(n), 1e-9)
+        if n[0] > 0: n = -n
+        M.tris("d_plank", t, np.broadcast_to(n, t.shape), green * 0.72, t[:, [2, 1]] / 400)
+        if abs(n[1]) > 0.8:  # the narrow ledge over the ticket door stays at its original height
+            continue
+        cuts = sorted({*range(math.floor(t[:, 1].min() / 100) * 100, math.ceil(t[:, 1].max() / 100) * 100 + 1, 100), 3270})
+        for y0, y1 in zip(cuts, cuts[1:]):
+            lo, hi = y0 + 2, y1 - 2
+            p = clip(clip(list(t), lo, True), hi, False)
+            if len(p) < 3: continue
+            p = np.asarray(p)
+            lift = 5 + 13 * (hi - p[:, 1]) / (hi - lo)
+            face = p + n * lift[:, None]
+            paint = base if p[:, 1].mean() < 3270 else pale if 3660 < p[:, 1].mean() < 3780 else green
+            colour = paint * (0.96 + 0.06 * math.sin(y0 / 100 * 2.4))
+            for k in range(1, len(face) - 1):
+                tri = face[[0, k, k + 1]]
+                M.tris("d_plank", tri, np.broadcast_to(n, tri.shape), colour, tri[:, [2, 1]] / 400)
+            for k in range(len(p)):
+                j = (k + 1) % len(p)
+                edge = [p[k], p[j], face[j], face[k]]
+                if np.linalg.norm(np.cross(p[j] - p[k], face[k] - p[k])) > 1e-5:
+                    M.quad("d_plank", edge, colour * 0.8, (p[k] + p[j]) / 2 - p.mean(0))
+    return M.done()
+
+
+BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle, "temple": temple, "ice_gate": ice_gate, "lagoon_castle": lagoon_castle,
+            "station": station}
 
 
 def build(cfg):
