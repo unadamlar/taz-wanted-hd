@@ -1167,7 +1167,7 @@ def ground_below(p_game):
     return hit[0].z * K if hit[0] is not None else None
 
 
-def sign_mount(art, axes, thin, alpha, world):
+def sign_mount(art, axes, thin, alpha, world, pole=True):
     """A sign as a real object: a wooden board (or a metal disc for a round sign) behind its art, on a post or pole down
     to the ground. art in the draw's own space; world is the game's matrix for a placed sign."""
     M = np.array(world, np.float64).reshape(4, 4)
@@ -1194,7 +1194,7 @@ def sign_mount(art, axes, thin, alpha, world):
     out.append((p, n, np.zeros((len(p), 2)), col, np.full(len(p), MAT_ID["prop"])))
     g = ground_below(to_w(bottom[None])[0])
     bw = to_w(bottom[None])[0]
-    if g is not None and 0 < bw[1] - g < 6 * r:  # on the ground: a pole, or two posts for a wide board
+    if pole and g is not None and 0 < bw[1] - g < 6 * r:  # on the ground: a pole, or two posts for a wide board
         feet = [bottom] if fill < 0.84 or np.ptp(x) < 1.5 * np.ptp(y) else [bottom - h * np.ptp(x) * 0.3, bottom + h * np.ptp(x) * 0.3]
         for f in feet:
             top_w, foot_w = to_w(f[None])[0], to_w(f[None])[0] * [1, 0, 1] + [0, g - 10, 0]
@@ -1924,7 +1924,7 @@ if cfg["cards"] or cfg["soft"]:
                             got.append(leaf_from(q[0], fam[0], dp.reshape(-1, 3).mean(0)))
                         elif kind == "sign":
                             got.append((*q, np.full(len(q[0]), solid_mat(label_of(d[0])))))
-                            got += sign_mount(q[0], solid.uv_axes(dp[t], tu), thin, a_, d[1])
+                            got += sign_mount(q[0], solid.uv_axes(dp[t], tu), thin, a_, d[1], lab not in LEVEL.get("hung_signs", ()))
                     groups = []  # a plant's crossed cards make one model; a bed's separate flower cards one each
                     for i, q_ in enumerate(sil if kind in ("flower", "cactus") else ()):
                         g_ = next((g for g in groups if np.linalg.norm(q_.mean(0) - sil[g[0]].mean(0)) < 0.3 * max(np.ptp(q_, 0).max(), np.ptp(sil[g[0]], 0).max())), None)

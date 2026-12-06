@@ -751,6 +751,7 @@ LEVELS = {
                                 soft=tuple(f"westhub/textures/{n}" for n in ("cactus05", "cactus06", "cactus07", "cactus_bit", "cactus_bit2"))),
                     card_models=(("westhub/textures/plantspike*", "flower"), ("westhub/textures/cactus04", "cactus")) + tuple((f"westhub/textures/{n}", "sign") for n in (
                         "sign_landscape", "sign_dynamite", "ammo_dumpsign", "arrowbend", "plainsigndiamond", "ticket_sign_04", "warning_sign", "speedsign", "barrierstart")),
+                    hung_signs=("westhub/textures/sign_dynamite",),  # on the ammo dump's wall: no post to the ground
                     cacti=("westhub/textures/cactus*",),
                     buildings=dict(station=dict(faces=dict(roof=("westhub/textures/station_roof_[1-4]*",),
                                                            siding=("westhub/textures/station_side_front", "westhub/textures/station_side_frn_top")))),

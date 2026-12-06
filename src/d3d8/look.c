@@ -573,6 +573,7 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     }
     IDirect3DDevice8_GetVertexShader(dev, &shader);
     if (IS_VERTEX_SHADER(shader)) {
+        if (hd_swapped(textures_bound_hash(0), NULL)) return 1; // a replaced tree posed as a model (the city's bouncing tree in its ending)
         hd_char_alpha(d, 1), char_drawing = 1; // every character draw, ours or the game's (eyes, teeth), stays out of the bloom
         hd_invalidate();
         if (hd_prepass_needed()) prepass(dev);
