@@ -5,6 +5,7 @@
 
 #define OUTRO (*(BYTE **)0x704d38)
 #define OUTRO_STATE(c) (*(int *)((c) + 0x3f4c)) // 1 loading, 2 set up, 3 waiting for music, 4 playing
+#define MUSIC ((BYTE *)0x6fa1a8)
 
 static BYTE *held;
 
@@ -27,7 +28,11 @@ static int __fastcall load_outro(BYTE *c)
 
 static int __cdecl stream_buffered(void *stream, int flag)
 {
-    return outro_music_held() ? 0 : ((int (__cdecl *)(void *, int))0x580d80)(stream, flag);
+    if (outro_music_held()) return 0;
+    // A newer track is queued (a scene's music, then its arrival cutscene's a frame later): this one would only be
+    // unpaused to fade out, and waiting ~2.2 s for it to buffer kept the screen black that long.
+    if (MUSIC[0x6c] && !*(int *)(MUSIC + 0x18) && *(void **)(*(BYTE **)MUSIC + 0x40) == stream) return 1;
+    return ((int (__cdecl *)(void *, int))0x580d80)(stream, flag);
 }
 
 void outro_patch(void)
