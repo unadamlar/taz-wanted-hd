@@ -554,9 +554,12 @@ GRANDC_RULES = [
     ("grandc/textures/sand*", "ground"), ("grandc/textures/basesand", "ground"),
 ]
 GRANDC_DETAIL = [(f"grandc/textures/{p}", m) for p, m in (
+    # first match wins: painted wood among the iron and rock names, cloth teepees, steel bridge plates
+    ("girder0[34]", "d_plank"), ("train14", "d_plank"), ("train22", "d_plank"), ("train3[124]", "d_plank"), ("watertank_wood", "d_plank"),
+    ("pestwest0[12347]", "d_plank"), ("pestwest0[56]", "d_iron"), ("bridge_large*", "d_iron"), ("guard_hut_tesslacoil", "d_iron"),
     ("wwrock*", "d_canyon"), ("vert_strips*", "d_canyon"), ("monolith*", "d_canyon"), ("tunrock*", "d_canyon"), ("pestwest*", "d_canyon"), ("stonewall*", "d_canyon"),
     ("road_*", "d_road"), ("sleeper", "d_plank"), ("hut_*", "d_plank"), ("guard_hut_wall", "d_plank"), ("wood_ramp*", "d_plank"), ("sam_moving_buildboard_wood", "d_plank"),
-    ("bridge_*", "d_plank"), ("totem*", "d_plank"), ("trough01", "d_plank"), ("teepee0*", "d_plank"),
+    ("totem*", "d_plank"), ("trough01", "d_plank"), ("teepee_wood", "d_plank"),
     ("train0*", "d_iron"), ("train1*", "d_iron"), ("train2*", "d_iron"), ("train3*", "d_iron"), ("track01", "d_iron"), ("girder*", "d_iron"),
     ("watertank*", "d_iron"), ("ufo_floor*", "d_iron"), ("powerplant", "d_iron"), ("pestyoilcan*", "d_iron"))]
 GRANDC_HAND = dict(DEPT_HAND, camera_B=dict(loc=(-2.0, -22.0, -18.0), look_at=(-2.0, -32.0, -19.0), lens=16.0), camera_C=dict(loc=(40.0, 20.0, -18.0), look_at=(48.0, 26.0, -19.0), lens=16.0))
@@ -784,7 +787,8 @@ LEVELS = {
                    solids=dict(cards={}, soft=tuple(f"grandc/textures/{n}" for n in ("cactus04", "cactus06", "cactus07"))),  # the barbed wire stays the game's: its strips are not the zoo's pairs
                    cacti=("grandc/textures/cactus0[467]",), armed_cacti=tuple(f"grandc/textures/{n}" for n in ("cactus06", "cactus07", "smallcack")),
                    card_models=(("grandc/textures/smallcack", "cactus"), ("grandc/textures/plantspike*", "flower")) + tuple((f"grandc/textures/{n}", "sign") for n in (
-                       "plainsigndiamond", "wood_keepout", "wood_keepout02", "sign_landscape_wood", "telephone_pole_sign", "telephone_pole_sign02")),
+                       "plainsigndiamond", "wood_keepout", "wood_keepout02", "sign_landscape_wood", "telephone_pole_sign", "telephone_pole_sign02", "sign_rocks")),
+                   hung_signs=("grandc/textures/sign_rocks",),  # the train poster hangs in the game's own frame; its back was a black panel
                    relief=dict(textures=tuple(f"grandc/textures/{p}" for p in ("wwrock*", "vert_strips*", "monolith*")), tint=(0.9, 1.075, 1.25), min_area=6.0,
                                cell=0.4, depth=0.3, band=1.1, block=1.6, foot=1.8, border=0.8),
                    fog_color="#f4d8b0", ground_tint=(0.82, 0.62, 0.42), sky_gain=1.3, char_keep=0.55, char_fill=(-0.65, -0.6, -0.5),

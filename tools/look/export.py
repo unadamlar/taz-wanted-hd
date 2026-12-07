@@ -2034,7 +2034,14 @@ def rebuildable(kind, t):
         return np.ptp(du[:, 1]) > 0.8
     if kind == "grille":
         lo, hi = du.min(0), du.max(0)
-        return len(t[0]) == 2 and all(any(np.allclose(q, [x, y], atol=1e-3) for q in du) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]))
+        if not (len(t[0]) == 2 and all(any(np.allclose(q, [x, y], atol=1e-3) for q in du) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]))):
+            return False
+        P = np.asarray(t[0]).reshape(-1, 3)
+        at = lambda x, y: P[np.argmin(np.abs(du - [x, y]).sum(1))]
+        a, b, c, d = at(lo[0], lo[1]), at(hi[0], lo[1]), at(lo[0], hi[1]), at(hi[0], hi[1])
+        odd = lambda p, q: max(p, q) > 2 * min(p, q)
+        n = np.linalg.norm
+        return not (odd(n(b - a), n(d - c)) or odd(n(c - a), n(d - b)))  # a tube's wedge joint pieces stay flat: rebuilt, their lattice fanned into spikes
     return True
 
 

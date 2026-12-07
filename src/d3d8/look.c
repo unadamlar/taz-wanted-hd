@@ -524,6 +524,22 @@ void look_preview_end(IDirect3DDevice8 *dev)
     if (remaster() && hd_redirected()) finish(dev);
 }
 
+// The city ending's lamp (a posed prop) has a globe of the cable car's window glass, blended: the pole and the globe's far
+// side showed through. The cable cars themselves keep their glass.
+static int solid_globe(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT start, UINT count)
+{
+    DWORD blend, zwrite;
+    if (api || textures_bound_hash(0) != 0x494ec55a1ca35efdULL) return 0;
+    IDirect3DDevice8_GetRenderState(dev, D3DRS_ALPHABLENDENABLE, &blend);
+    IDirect3DDevice8_GetRenderState(dev, D3DRS_ZWRITEENABLE, &zwrite);
+    IDirect3DDevice8_SetRenderState(dev, D3DRS_ALPHABLENDENABLE, FALSE);
+    IDirect3DDevice8_SetRenderState(dev, D3DRS_ZWRITEENABLE, TRUE);
+    draw_real(dev, type, start, count);
+    IDirect3DDevice8_SetRenderState(dev, D3DRS_ALPHABLENDENABLE, blend);
+    IDirect3DDevice8_SetRenderState(dev, D3DRS_ZWRITEENABLE, zwrite);
+    return 1;
+}
+
 static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT start, UINT count)
 {
     struct IDirect3DDevice9 *d = d3d9_device(dev);
@@ -579,7 +595,7 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
         if (hd_prepass_needed()) prepass(dev);
         if (!hd_additions_done()) hd_additions(d), merge_state_changed();
         if (api == 0) record_char(dev, shader, type, start, count);
-        return 0;
+        return solid_globe(dev, api, type, start, count);
     }
     if ((shader & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW) return hd_sprite_swap(d, textures_bound_hash(0)), 0;
     UINT64 raw = textures_bound_hash(0);
