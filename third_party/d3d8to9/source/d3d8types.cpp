@@ -4,6 +4,7 @@
  */
 
 #include "d3d8types.hpp"
+#include "../../../src/d3d8/presentation.h"
 #include <assert.h>
 #include <algorithm>
 
@@ -175,8 +176,9 @@ void ConvertPresentParameters(D3DPRESENT_PARAMETERS8 &Input, D3DPRESENT_PARAMETE
 	{
 		Output.FullScreen_RefreshRateInHz = 0;
 
-		// D3D8 always presents without waiting for vblank when windowed
-		Output.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+		// D3D8 windowed presentation is immediate except when the mod's borderless fallback asks for vsync.
+		Output.PresentationInterval = Input.FullScreen_PresentationInterval == TAZ_WINDOWED_VSYNC
+			? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
 	}
 	else
 	{

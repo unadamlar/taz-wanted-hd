@@ -5,6 +5,7 @@
 #include <string.h>
 #include "proxy.h"
 #include "game.h"
+#include "presentation.h"
 
 #define RETAIL_TIMESTAMP 0x3d3bc9b0 // taz.exe linked 2002-07-22
 
@@ -129,6 +130,27 @@ static HRESULT WINAPI hook_CreateDevice(IDirect3D8 *d3d, UINT adapter, D3DDEVTYP
     if (!settings.passthrough) display_samples(d3d, adapter, type, pp);
     HRESULT hr = real_CreateDevice(d3d, adapter, type, wnd, flags, pp, dev);
     if (FAILED(hr) && pp->MultiSampleType) *pp = game, hr = real_CreateDevice(d3d, adapter, type, wnd, flags, pp, dev);
+    // Remote Desktop can expose a D3D9 adapter that supports windowed presentation only.
+    // The engine reuses these parameters on Reset, so keep the windowed values on success.
+    if (!settings.passthrough && !game.Windowed && (hr == D3DERR_INVALIDCALL || hr == D3DERR_NOTAVAILABLE)) {
+        log_line("CreateDevice fullscreen failed (0x%08lx), trying windowed", hr);
+        *pp = game;
+        pp->Windowed = TRUE;
+        pp->FullScreen_RefreshRateInHz = 0;
+        pp->FullScreen_PresentationInterval = settings.vsync ? TAZ_WINDOWED_VSYNC : D3DPRESENT_INTERVAL_DEFAULT;
+        pp->SwapEffect = D3DSWAPEFFECT_DISCARD;
+        pp->BackBufferCount = 1;
+        pp->MultiSampleType = D3DMULTISAMPLE_NONE;
+        D3DPRESENT_PARAMETERS windowed = *pp;
+        display_samples(d3d, adapter, type, pp);
+        hr = real_CreateDevice(d3d, adapter, type, wnd, flags, pp, dev);
+        if (FAILED(hr) && pp->MultiSampleType) {
+            *pp = windowed;
+            hr = real_CreateDevice(d3d, adapter, type, wnd, flags, pp, dev);
+        }
+        if (FAILED(hr)) *pp = game;
+        else display_borderless(pp->hDeviceWindow ? pp->hDeviceWindow : wnd, pp->BackBufferWidth, pp->BackBufferHeight);
+    }
     log_line("CreateDevice -> 0x%08lx, %u samples", hr, pp->MultiSampleType);
     if (SUCCEEDED(hr) && !real_Present) {
         patch((void **)&(*dev)->lpVtbl->Present, hook_Present, (void **)&real_Present);

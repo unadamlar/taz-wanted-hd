@@ -92,7 +92,7 @@ float4 ps_ao(Quad i) : COLOR
     static const float2 dirs[8] = { { 1, 0 }, { 0.707, 0.707 }, { 0, 1 }, { -0.707, 0.707 }, { -1, 0 }, { -0.707, -0.707 }, { 0, -1 }, { 0.707, -0.707 } };
     for (int k = 0; k < 8; k++) {
         float2 d = float2(dirs[k].x * rot.x - dirs[k].y * rot.y, dirs[k].x * rot.y + dirs[k].y * rot.x);
-        float s = (k & 1) ? 1.0 : 0.45;
+        float s = frac(k * 0.5) > 0 ? 1.0 : 0.45;
         float2 uv = i.uv + d * r * s / PROJ.xy * float2(0.5, -0.5);
         float zs = tex2Dlod(SRC, float4(uv, 0, 0)).r;
         float3 q = float3((uv * 2 - 1) * float2(1, -1) * PROJ.xy, 1) * zs - p;

@@ -18,6 +18,8 @@ build/obj/%.o: %.cpp $(wildcard $(D3D8TO9)/*.hpp)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
+build/obj/$(D3D8TO9)/d3d8types.o: src/d3d8/presentation.h
+
 # Player installer, without the mod's files; tools/pack-installer.py appends them.
 installer: build/installer.exe
 

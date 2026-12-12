@@ -88,19 +88,21 @@ static UINT ntexs;
 
 // Shaders, vertex declarations
 static IDirect3DVertexShader9 *v_world, *v_inst, *v_water, *v_world_float, *v_wind, *v_grass, *v_world_z, *v_inst_z, *v_grass_z, *v_sky, *v_quad, *v_char_z, *v_prop;
-static IDirect3DPixelShader9 *p_space, *p_glass, *p_depth, *p_world, *p_mat, *p_mat2, *p_tiled, *p_inst, *p_card, *p_grass, *p_water, *p_sky, *p_char, *p_glow;
+static IDirect3DPixelShader9 *p_space, *p_glass, *p_glass_frame, *p_depth, *p_world, *p_mat, *p_mat2, *p_tiled, *p_inst, *p_card, *p_grass, *p_water, *p_sky, *p_char, *p_glow;
+static IDirect3DPixelShader9 *p_shadow_depth, *p_char_depth;
 static IDirect3DPixelShader9 *p_bright, *p_down, *p_up, *p_final, *p_ao, *p_blur, *p_ao_up;
 static IDirect3DPixelShader9 *p_zeppelin_field;
 static IDirect3DVertexDeclaration9 *d_world, *d_inst, *d_quad, *d_char;
 static int atoc;
 
 // Targets
-static IDirect3DSurface9 *hdr_ms, *z_depth, *null_s, *null_c;
+static IDirect3DSurface9 *hdr_ms, *z_depth, *smap_color, *cmap_color;
 static IDirect3DSurface9 *preview; // a map preview's target: its pass goes to the top left of the plain HDR texture
 static D3DVIEWPORT9 pvp;          // and covers this much of it
 static struct target hdr, zt, zq, aq[2], ao, bloom[NBLOOM]; // zq, aq: quarter size; ao: back at half size
 static IDirect3DTexture9 *smap, *cmap;
-static IDirect3DSurface9 *smap_s, *cmap_s;
+static IDirect3DSurface9 *smap_depth, *cmap_depth;
+static int color_shadows;
 static IDirect3DStateBlock9 *sb;
 static UINT tw, th;
 static D3DMULTISAMPLE_TYPE tms;
@@ -330,20 +332,38 @@ static DWORD *shader_file(const char *name)
     return code;
 }
 
-static int load_shaders(hd_dev d)
+static int update_shaders(hd_dev d, int release_only)
 {
     int ok = 1;
-#define MAKE(kind, var, code) { IDirect3D##kind##Shader9 *s = NULL; DWORD *f = shader_file(#code); \
-    if (SUCCEEDED(IDirect3DDevice9_Create##kind##Shader(d, f ? f : code, &s))) { if (var) IDirect3D##kind##Shader9_Release(var); var = s; } else ok = 0; \
-    free(f); }
+#define MAKE(kind, var, code) do { \
+    IDirect3D##kind##Shader9 *s = NULL; \
+    if (!release_only) { \
+        DWORD *f = shader_file(#code); \
+        HRESULT hr = IDirect3DDevice9_Create##kind##Shader(d, f ? f : code, &s); \
+        if (FAILED(hr)) { \
+            log_line("hd: %s%s creation failed (0x%08lx)", #code, f ? " override" : "", (unsigned long)hr); \
+            ok = 0; \
+        } \
+        free(f); \
+    } \
+    if (s || release_only) { \
+        if (var) IDirect3D##kind##Shader9_Release(var); \
+        var = s; \
+    } \
+} while (0)
 #define VS(var, code) MAKE(Vertex, var, code)
 #define PS(var, code) MAKE(Pixel, var, code)
     VS(v_world, vs_world); VS(v_inst, vs_inst); VS(v_water, vs_water); VS(v_world_float, vs_world_float); VS(v_wind, vs_inst_wind); VS(v_grass, vs_grass);
     VS(v_world_z, vs_world_depth); VS(v_inst_z, vs_inst_depth); VS(v_grass_z, vs_grass_depth); VS(v_sky, vs_sky); VS(v_quad, vs_quad); VS(v_char_z, vs_char_depth); VS(v_prop, vs_prop);
     PS(p_depth, ps_depth); PS(p_world, ps_world); PS(p_mat, ps_world_mat); PS(p_mat2, ps_world_mat2); PS(p_tiled, ps_inst_tiled); PS(p_inst, ps_inst); PS(p_card, ps_card);
+    PS(p_shadow_depth, ps_shadow_depth); PS(p_char_depth, ps_char_depth);
     PS(p_grass, ps_grass); PS(p_water, ps_water); PS(p_sky, ps_sky); PS(p_glass, ps_glass); PS(p_space, ps_space); PS(p_char, ps_char); PS(p_glow, ps_glow);
+    PS(p_glass_frame, ps_glass_frame);
     PS(p_zeppelin_field, ps_zeppelin_field);
     PS(p_bright, ps_bright); PS(p_down, ps_down); PS(p_up, ps_up); PS(p_final, ps_final); PS(p_ao, ps_ao); PS(p_blur, ps_ao_blur); PS(p_ao_up, ps_ao_up);
+#undef PS
+#undef VS
+#undef MAKE
     return ok;
 }
 
@@ -352,13 +372,32 @@ static void check_reload(hd_dev d)
     if (GetFileAttributesA("taz-hd\\look-reload") == INVALID_FILE_ATTRIBUTES) return;
     DeleteFileA("taz-hd\\look-reload");
     if (scene_no >= 0) read_ini(), log_line("hd: level.ini reloaded");
-    if (v_world) log_line("hd: shaders reloaded%s", load_shaders(d) ? "" : ", some FAILED");
+    if (v_world) log_line("hd: shaders reloaded%s", update_shaders(d, 0) ? "" : ", some FAILED");
+}
+
+static int make_constant_texture(hd_dev d, IDirect3DTexture9 **texture, DWORD pixel)
+{
+    D3DLOCKED_RECT lr;
+    HRESULT hr = IDirect3DDevice9_CreateTexture(d, 1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, texture, NULL);
+    if (SUCCEEDED(hr)) {
+        hr = IDirect3DTexture9_LockRect(*texture, 0, &lr, NULL, 0);
+        if (SUCCEEDED(hr)) {
+            *(DWORD *)lr.pBits = pixel;
+            hr = IDirect3DTexture9_UnlockRect(*texture, 0);
+        }
+        if (FAILED(hr)) {
+            IDirect3DTexture9_Release(*texture);
+            *texture = NULL;
+        }
+    }
+    if (FAILED(hr)) log_line("hd: constant texture %08lx failed (0x%08lx)", (unsigned long)pixel, (unsigned long)hr);
+    return SUCCEEDED(hr);
 }
 
 static int make_shaders(hd_dev d)
 {
     if (v_world) return 1;
-    int ok = load_shaders(d);
+    int ok = update_shaders(d, 0);
     static const D3DVERTEXELEMENT9 e_world[] = {
         { 0, 0, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0 }, { 0, 12, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_NORMAL, 0 },
         { 0, 24, D3DDECLTYPE_D3DCOLOR, 0, D3DDECLUSAGE_COLOR, 0 }, { 0, 28, D3DDECLTYPE_FLOAT2, 0, D3DDECLUSAGE_TEXCOORD, 0 }, D3DDECL_END() };
@@ -369,20 +408,22 @@ static int make_shaders(hd_dev d)
         { 1, 32, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_TEXCOORD, 3 }, D3DDECL_END() };
     static const D3DVERTEXELEMENT9 e_quad[] = {
         { 0, 0, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_POSITION, 0 }, { 0, 16, D3DDECLTYPE_FLOAT2, 0, D3DDECLUSAGE_TEXCOORD, 0 }, D3DDECL_END() };
-    ok &= SUCCEEDED(IDirect3DDevice9_CreateVertexDeclaration(d, e_world, &d_world));
-    ok &= SUCCEEDED(IDirect3DDevice9_CreateVertexDeclaration(d, e_inst, &d_inst));
-    ok &= SUCCEEDED(IDirect3DDevice9_CreateVertexDeclaration(d, e_quad, &d_quad));
     static const D3DVERTEXELEMENT9 e_char[] = { // the game's 52-byte character vertex
         { 0, 0, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0 }, { 0, 12, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_TEXCOORD, 1 },
         { 0, 24, D3DDECLTYPE_UBYTE4, 0, D3DDECLUSAGE_TEXCOORD, 2 }, D3DDECL_END() };
-    ok &= SUCCEEDED(IDirect3DDevice9_CreateVertexDeclaration(d, e_char, &d_char));
-    D3DLOCKED_RECT lr;
-    if (SUCCEEDED(IDirect3DDevice9_CreateTexture(d, 1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &white, NULL))) {
-        IDirect3DTexture9_LockRect(white, 0, &lr, NULL, 0), *(DWORD *)lr.pBits = 0xffffffff, IDirect3DTexture9_UnlockRect(white, 0);
+    const struct { const char *name; const D3DVERTEXELEMENT9 *elements; IDirect3DVertexDeclaration9 **out; } declarations[] = {
+        { "world", e_world, &d_world }, { "inst", e_inst, &d_inst },
+        { "quad", e_quad, &d_quad }, { "char", e_char, &d_char }
+    };
+    for (size_t i = 0; i < sizeof declarations / sizeof *declarations; ++i) {
+        HRESULT hr = IDirect3DDevice9_CreateVertexDeclaration(d, declarations[i].elements, declarations[i].out);
+        if (FAILED(hr)) {
+            log_line("hd: %s declaration creation failed (0x%08lx)", declarations[i].name, (unsigned long)hr);
+            ok = 0;
+        }
     }
-    if (SUCCEEDED(IDirect3DDevice9_CreateTexture(d, 1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &flat, NULL))) {
-        IDirect3DTexture9_LockRect(flat, 0, &lr, NULL, 0), *(DWORD *)lr.pBits = 0x8080ff80, IDirect3DTexture9_UnlockRect(flat, 0);
-    }
+    ok &= make_constant_texture(d, &white, 0xffffffff);
+    ok &= make_constant_texture(d, &flat, 0x8080ff80);
     IDirect3D9 *d3d = NULL;
     D3DDISPLAYMODE mode;
     IDirect3DDevice9_GetDirect3D(d, &d3d);
@@ -392,7 +433,16 @@ static int make_shaders(hd_dev d)
         IDirect3D9_Release(d3d);
     }
     log_line("hd: shaders %s, alpha to coverage %s", ok ? "ready" : "FAILED", atoc ? "yes" : "no (alpha cut)");
-    if (!ok) broken = 1;
+    if (!ok) {
+        update_shaders(d, 1);
+        for (size_t i = 0; i < sizeof declarations / sizeof *declarations; ++i) {
+            IDirect3DVertexDeclaration9 **out = declarations[i].out;
+            if (*out) IDirect3DVertexDeclaration9_Release(*out), *out = NULL;
+        }
+        if (white) IDirect3DTexture9_Release(white), white = NULL;
+        if (flat) IDirect3DTexture9_Release(flat), flat = NULL;
+        broken = 1;
+    }
     return ok;
 }
 
@@ -661,12 +711,21 @@ static void drop(struct target *t)
     if (t->t) IDirect3DTexture9_Release(t->t), t->t = NULL;
 }
 
+static void drop_shadows(void)
+{
+    IUnknown **list[] = { (IUnknown **)&smap, (IUnknown **)&cmap, (IUnknown **)&smap_depth, (IUnknown **)&cmap_depth,
+                          (IUnknown **)&smap_color, (IUnknown **)&cmap_color };
+    for (size_t i = 0; i < sizeof list / sizeof *list; i++)
+        if (*list[i]) IUnknown_Release(*list[i]), *list[i] = NULL;
+}
+
 static void drop_targets(void)
 {
     drop(&hdr), drop(&zt), drop(&zq), drop(&aq[0]), drop(&aq[1]), drop(&ao);
     for (int i = 0; i < NBLOOM; i++) drop(&bloom[i]);
-    IUnknown **list[] = { (IUnknown **)&preview, (IUnknown **)&hdr_ms, (IUnknown **)&z_depth, (IUnknown **)&null_s, (IUnknown **)&null_c, (IUnknown **)&smap,
-                          (IUnknown **)&cmap, (IUnknown **)&smap_s, (IUnknown **)&cmap_s, (IUnknown **)&sb, (IUnknown **)&saved_rt, (IUnknown **)&saved_ds };
+    drop_shadows();
+    IUnknown **list[] = { (IUnknown **)&preview, (IUnknown **)&hdr_ms, (IUnknown **)&z_depth,
+                          (IUnknown **)&sb, (IUnknown **)&saved_rt, (IUnknown **)&saved_ds };
     for (size_t i = 0; i < sizeof list / sizeof *list; i++)
         if (*list[i]) IUnknown_Release(*list[i]), *list[i] = NULL;
     redirected = post_done = additions_done = prepass_done = shadow_built = cmap_used = 0;
@@ -686,8 +745,26 @@ int hd_lost(void) { int was = lost; lost = 0; return was; }
 static int make_target(hd_dev d, struct target *t, UINT w, UINT h, D3DFORMAT fmt)
 {
     t->w = w, t->h = h;
-    if (FAILED(IDirect3DDevice9_CreateTexture(d, w, h, 1, D3DUSAGE_RENDERTARGET, fmt, D3DPOOL_DEFAULT, &t->t, NULL))) return 0;
-    return SUCCEEDED(IDirect3DTexture9_GetSurfaceLevel(t->t, 0, &t->s));
+    HRESULT hr = IDirect3DDevice9_CreateTexture(d, w, h, 1, D3DUSAGE_RENDERTARGET, fmt, D3DPOOL_DEFAULT, &t->t, NULL);
+    if (SUCCEEDED(hr)) hr = IDirect3DTexture9_GetSurfaceLevel(t->t, 0, &t->s);
+    if (FAILED(hr)) log_line("hd: render target %ux%u format %u failed (0x%08lx)", w, h, fmt, hr);
+    return SUCCEEDED(hr);
+}
+
+static int make_shadow(hd_dev d, UINT size, IDirect3DTexture9 **tex, IDirect3DSurface9 **color, IDirect3DSurface9 **depth)
+{
+    HRESULT hr;
+    if (color_shadows) {
+        hr = IDirect3DDevice9_CreateTexture(d, size, size, 1, D3DUSAGE_RENDERTARGET, D3DFMT_R32F, D3DPOOL_DEFAULT, tex, NULL);
+        if (SUCCEEDED(hr)) hr = IDirect3DTexture9_GetSurfaceLevel(*tex, 0, color);
+        if (SUCCEEDED(hr)) hr = IDirect3DDevice9_CreateDepthStencilSurface(d, size, size, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, TRUE, depth, NULL);
+    } else {
+        hr = IDirect3DDevice9_CreateTexture(d, size, size, 1, D3DUSAGE_DEPTHSTENCIL, D3DFMT_D24S8, D3DPOOL_DEFAULT, tex, NULL);
+        if (SUCCEEDED(hr)) hr = IDirect3DTexture9_GetSurfaceLevel(*tex, 0, depth);
+        if (SUCCEEDED(hr)) hr = IDirect3DDevice9_CreateRenderTarget(d, size, size, D3DFMT_R5G6B5, D3DMULTISAMPLE_NONE, 0, FALSE, color, NULL);
+    }
+    if (FAILED(hr)) log_line("hd: %ux%u %s shadow map failed (0x%08lx)", size, size, color_shadows ? "color" : "depth texture", hr);
+    return SUCCEEDED(hr);
 }
 
 static int make_targets(hd_dev d)
@@ -700,11 +777,11 @@ static int make_targets(hd_dev d)
     if (hdr.t && tw == bd.Width && th == bd.Height && tms == bd.MultiSampleType && tq == bd.MultiSampleQuality) return 1;
     int kept_shadow = shadow_built;
     IDirect3DTexture9 *keep_s = smap, *keep_c = cmap;
-    IDirect3DSurface9 *keep_ss = smap_s, *keep_cs = cmap_s, *keep_n = null_s, *keep_nc = null_c;
+    IDirect3DSurface9 *keep_ss = smap_depth, *keep_cs = cmap_depth, *keep_n = smap_color, *keep_nc = cmap_color;
     IDirect3DStateBlock9 *keep_sb = sb;
-    smap = cmap = NULL, smap_s = cmap_s = null_s = null_c = NULL, sb = NULL;
+    smap = cmap = NULL, smap_depth = cmap_depth = smap_color = cmap_color = NULL, sb = NULL;
     drop_targets(); // a changed size or sample count: only the screen-sized targets go
-    smap = keep_s, cmap = keep_c, smap_s = keep_ss, cmap_s = keep_cs, null_s = keep_n, null_c = keep_nc, sb = keep_sb, shadow_built = kept_shadow;
+    smap = keep_s, cmap = keep_c, smap_depth = keep_ss, cmap_depth = keep_cs, smap_color = keep_n, cmap_color = keep_nc, sb = keep_sb, shadow_built = kept_shadow;
     UINT w = bd.Width, h = bd.Height;
     int ok = make_target(d, &hdr, w, h, D3DFMT_A16B16G16R16F);
     if (bd.MultiSampleType)
@@ -719,16 +796,19 @@ static int make_targets(hd_dev d)
         ok = make_target(d, &bloom[i], bw, bh, D3DFMT_A16B16G16R16F);
     }
     if (ok && !smap) {
-        ok = SUCCEEDED(IDirect3DDevice9_CreateTexture(d, SMAP, SMAP, 1, D3DUSAGE_DEPTHSTENCIL, D3DFMT_D24S8, D3DPOOL_DEFAULT, &smap, NULL))
-             && SUCCEEDED(IDirect3DTexture9_GetSurfaceLevel(smap, 0, &smap_s))
-             && SUCCEEDED(IDirect3DDevice9_CreateTexture(d, CMAP, CMAP, 1, D3DUSAGE_DEPTHSTENCIL, D3DFMT_D24S8, D3DPOOL_DEFAULT, &cmap, NULL))
-             && SUCCEEDED(IDirect3DTexture9_GetSurfaceLevel(cmap, 0, &cmap_s))
-             && SUCCEEDED(IDirect3DDevice9_CreateRenderTarget(d, SMAP, SMAP, D3DFMT_R5G6B5, D3DMULTISAMPLE_NONE, 0, FALSE, &null_s, NULL))
-             && SUCCEEDED(IDirect3DDevice9_CreateRenderTarget(d, CMAP, CMAP, D3DFMT_R5G6B5, D3DMULTISAMPLE_NONE, 0, FALSE, &null_c, NULL));
+        color_shadows = 0;
+        ok = make_shadow(d, SMAP, &smap, &smap_color, &smap_depth) && make_shadow(d, CMAP, &cmap, &cmap_color, &cmap_depth);
+        if (!ok) {
+            drop_shadows();
+            color_shadows = 1;
+            ok = make_shadow(d, SMAP, &smap, &smap_color, &smap_depth) && make_shadow(d, CMAP, &cmap, &cmap_color, &cmap_depth);
+            if (ok) log_line("hd: using R32F shadow maps");
+        }
         shadow_built = 0;
     }
     if (!ok) {
         log_line("hd: render targets failed at %ux%u, %u samples", w, h, bd.MultiSampleType);
+        drop_targets();
         broken = 1;
         return 0;
     }
@@ -738,6 +818,7 @@ static int make_targets(hd_dev d)
 }
 
 static IDirect3DSurface9 *hdr_surface(void) { return hdr_ms && !preview ? hdr_ms : hdr.s; }
+static void record_block(hd_dev d);
 
 // Not the back buffer: a map preview, kept when its depth buffer (not multisampled) covers the HDR texture.
 static int take_preview(hd_dev d, const D3DVIEWPORT9 *v)
@@ -764,6 +845,13 @@ static int take_preview(hd_dev d, const D3DVIEWPORT9 *v)
 void hd_redirect(hd_dev d)
 {
     if (redirected || post_done || scene_no < 0 || !make_targets(d)) return;
+    if (!sb) {
+        record_block(d);
+        if (!sb) {
+            broken = 1;
+            return;
+        }
+    }
     D3DVIEWPORT9 v;
     IDirect3DDevice9_GetViewport(d, &v);
     if (!take_preview(d, &v)) return;
@@ -797,46 +885,82 @@ int hd_additions_done(void) { return additions_done; }
 // and constant: 40 us per capture and again per apply, 18 of each a frame in the zoo hub.
 static void record_block(hd_dev d)
 {
-    DWORD v;
-    float c[128][4];
-    IDirect3DDevice9_BeginStateBlock(d);
-    for (DWORD s = D3DRS_ZENABLE; s <= D3DRS_BLENDOPALPHA; s++)
-        if (SUCCEEDED(IDirect3DDevice9_GetRenderState(d, s, &v))) IDirect3DDevice9_SetRenderState(d, s, v);
-    for (DWORD i = 0; i < 16; i++) {
-        IDirect3DBaseTexture9 *t = NULL;
-        IDirect3DDevice9_GetTexture(d, i, &t);
-        IDirect3DDevice9_SetTexture(d, i, t);
-        if (t) IDirect3DBaseTexture9_Release(t);
-        for (DWORD s = D3DSAMP_ADDRESSU; s <= D3DSAMP_DMAPOFFSET; s++)
-            if (SUCCEEDED(IDirect3DDevice9_GetSamplerState(d, i, s, &v))) IDirect3DDevice9_SetSamplerState(d, i, s, v);
-        for (DWORD s = D3DTSS_COLOROP; i < 8 && s <= D3DTSS_CONSTANT; s++)
-            if (SUCCEEDED(IDirect3DDevice9_GetTextureStageState(d, i, s, &v))) IDirect3DDevice9_SetTextureStageState(d, i, s, v);
+    static const D3DRENDERSTATETYPE render_states[] = {
+        D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC, D3DRS_CULLMODE,
+        D3DRS_ALPHATESTENABLE, D3DRS_ALPHAREF, D3DRS_ALPHAFUNC, D3DRS_FOGENABLE,
+        D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND,
+        D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_SRCBLENDALPHA, D3DRS_DESTBLENDALPHA,
+        D3DRS_STENCILENABLE, D3DRS_COLORWRITEENABLE, D3DRS_SRGBWRITEENABLE,
+        D3DRS_DEPTHBIAS, D3DRS_SLOPESCALEDEPTHBIAS, D3DRS_ADAPTIVETESS_Y,
+    };
+    static const D3DSAMPLERSTATETYPE sampler_states[] = {
+        D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV, D3DSAMP_ADDRESSW,
+        D3DSAMP_MAGFILTER, D3DSAMP_MINFILTER, D3DSAMP_MIPFILTER, D3DSAMP_MAXANISOTROPY,
+    };
+    static const D3DTEXTURESTAGESTATETYPE stage_states[] = { D3DTSS_COLOROP, D3DTSS_TEXTURETRANSFORMFLAGS };
+    // These passes use sampler slots 0–2 and SMP_FUR onward. The character depth pass also unbinds slots 3–4.
+    IDirect3DStateBlock9 *partial = NULL;
+    if (SUCCEEDED(IDirect3DDevice9_BeginStateBlock(d))) {
+        int ok = 1;
+        DWORD v;
+        float c[128][4];
+#define RECORD(get, set) do { if (ok) ok = SUCCEEDED(get) && SUCCEEDED(set); } while (0)
+        for (size_t i = 0; i < ARRAYSIZE(render_states); i++) {
+            D3DRENDERSTATETYPE state = render_states[i];
+            RECORD(IDirect3DDevice9_GetRenderState(d, state, &v), IDirect3DDevice9_SetRenderState(d, state, v));
+        }
+        for (DWORD i = 0; i <= SMP_NORMAL2 && ok; i++) {
+            IDirect3DBaseTexture9 *t = NULL;
+            RECORD(IDirect3DDevice9_GetTexture(d, i, &t), IDirect3DDevice9_SetTexture(d, i, t));
+            if (t) IDirect3DBaseTexture9_Release(t);
+            for (size_t k = 0; k < ARRAYSIZE(sampler_states) && ok && (i <= 2 || i >= SMP_FUR); k++) {
+                D3DSAMPLERSTATETYPE state = sampler_states[k];
+                RECORD(IDirect3DDevice9_GetSamplerState(d, i, state, &v),
+                       (state > D3DSAMP_ADDRESSW || (v >= D3DTADDRESS_WRAP && v <= D3DTADDRESS_MIRRORONCE))
+                       ? IDirect3DDevice9_SetSamplerState(d, i, state, v) : D3DERR_INVALIDCALL);
+            }
+            for (size_t k = 0; k < ARRAYSIZE(stage_states) && i < 4; k++) {
+                D3DTEXTURESTAGESTATETYPE state = stage_states[k];
+                RECORD(IDirect3DDevice9_GetTextureStageState(d, i, state, &v),
+                       IDirect3DDevice9_SetTextureStageState(d, i, state, v));
+            }
+        }
+        IDirect3DVertexShader9 *vs = NULL;
+        IDirect3DPixelShader9 *ps = NULL;
+        IDirect3DVertexDeclaration9 *decl = NULL;
+        IDirect3DIndexBuffer9 *ix = NULL;
+        RECORD(IDirect3DDevice9_GetVertexShader(d, &vs), IDirect3DDevice9_SetVertexShader(d, vs));
+        RECORD(IDirect3DDevice9_GetPixelShader(d, &ps), IDirect3DDevice9_SetPixelShader(d, ps));
+        RECORD(IDirect3DDevice9_GetVertexDeclaration(d, &decl), IDirect3DDevice9_SetVertexDeclaration(d, decl));
+        RECORD(IDirect3DDevice9_GetIndices(d, &ix), IDirect3DDevice9_SetIndices(d, ix));
+        if (vs) IDirect3DVertexShader9_Release(vs);
+        if (ps) IDirect3DPixelShader9_Release(ps);
+        if (decl) IDirect3DVertexDeclaration9_Release(decl);
+        if (ix) IDirect3DIndexBuffer9_Release(ix);
+        for (UINT i = 0; i < 2; i++) {
+            IDirect3DVertexBuffer9 *b = NULL;
+            UINT off, stride, freq;
+            RECORD(IDirect3DDevice9_GetStreamSource(d, i, &b, &off, &stride),
+                   IDirect3DDevice9_SetStreamSource(d, i, b, off, stride));
+            if (b) IDirect3DVertexBuffer9_Release(b);
+            RECORD(IDirect3DDevice9_GetStreamSourceFreq(d, i, &freq), IDirect3DDevice9_SetStreamSourceFreq(d, i, freq));
+        }
+        D3DVIEWPORT9 vp;
+        RECORD(IDirect3DDevice9_GetViewport(d, &vp), IDirect3DDevice9_SetViewport(d, &vp));
+        RECORD(IDirect3DDevice9_GetVertexShaderConstantF(d, 0, c[0], 128),
+               IDirect3DDevice9_SetVertexShaderConstantF(d, 0, c[0], 128));
+        RECORD(IDirect3DDevice9_GetPixelShaderConstantF(d, 0, c[0], 40),
+               IDirect3DDevice9_SetPixelShaderConstantF(d, 0, c[0], 40));
+#undef RECORD
+        HRESULT hr = IDirect3DDevice9_EndStateBlock(d, &partial);
+        if (ok && SUCCEEDED(hr) && partial) {
+            sb = partial;
+            return;
+        }
     }
-    IDirect3DVertexShader9 *vs = NULL;
-    IDirect3DPixelShader9 *ps = NULL;
-    IDirect3DVertexDeclaration9 *decl = NULL;
-    IDirect3DIndexBuffer9 *ix = NULL;
-    IDirect3DDevice9_GetVertexShader(d, &vs), IDirect3DDevice9_SetVertexShader(d, vs);
-    IDirect3DDevice9_GetPixelShader(d, &ps), IDirect3DDevice9_SetPixelShader(d, ps);
-    IDirect3DDevice9_GetVertexDeclaration(d, &decl), IDirect3DDevice9_SetVertexDeclaration(d, decl);
-    IDirect3DDevice9_GetIndices(d, &ix), IDirect3DDevice9_SetIndices(d, ix);
-    if (vs) IDirect3DVertexShader9_Release(vs);
-    if (ps) IDirect3DPixelShader9_Release(ps);
-    if (decl) IDirect3DVertexDeclaration9_Release(decl);
-    if (ix) IDirect3DIndexBuffer9_Release(ix);
-    for (UINT i = 0; i < 2; i++) {
-        IDirect3DVertexBuffer9 *b = NULL;
-        UINT off = 0, stride = 0;
-        IDirect3DDevice9_GetStreamSource(d, i, &b, &off, &stride), IDirect3DDevice9_SetStreamSource(d, i, b, off, stride);
-        if (b) IDirect3DVertexBuffer9_Release(b);
-        UINT freq = 1;
-        IDirect3DDevice9_GetStreamSourceFreq(d, i, &freq), IDirect3DDevice9_SetStreamSourceFreq(d, i, freq);
-    }
-    D3DVIEWPORT9 vp;
-    IDirect3DDevice9_GetViewport(d, &vp), IDirect3DDevice9_SetViewport(d, &vp);
-    IDirect3DDevice9_GetVertexShaderConstantF(d, 0, c[0], 128), IDirect3DDevice9_SetVertexShaderConstantF(d, 0, c[0], 128);
-    IDirect3DDevice9_GetPixelShaderConstantF(d, 0, c[0], 40), IDirect3DDevice9_SetPixelShaderConstantF(d, 0, c[0], 40);
-    IDirect3DDevice9_EndStateBlock(d, &sb);
+    if (partial) IDirect3DStateBlock9_Release(partial);
+    HRESULT hr = IDirect3DDevice9_CreateStateBlock(d, D3DSBT_ALL, &sb);
+    log_line("hd: all-state block fallback (%#lx)", hr);
 }
 
 static void save_state(hd_dev d)
@@ -848,9 +972,24 @@ static void save_state(hd_dev d)
 static int common_bound, quick_ok;
 
 // The block holds the samplers as they were when it was captured, so ours need binding again after it.
+static int restore_software_vp;
+
+// The game switches its mixed device to software VP for some of its own buffers.
+// Our level buffers and instancing need hardware VP, which state blocks don't capture.
+static void hardware_vp(hd_dev d)
+{
+    if (IDirect3DDevice9_GetSoftwareVertexProcessing(d) &&
+        SUCCEEDED(IDirect3DDevice9_SetSoftwareVertexProcessing(d, FALSE)))
+        restore_software_vp = 1;
+}
+
 static void restore_state(hd_dev d)
 {
     if (sb) IDirect3DStateBlock9_Apply(sb);
+    if (restore_software_vp) {
+        IDirect3DDevice9_SetSoftwareVertexProcessing(d, TRUE);
+        restore_software_vp = 0;
+    }
     common_bound = quick_ok = 0;
 }
 
@@ -907,7 +1046,7 @@ static void ps_constants(hd_dev d)
     float sw = preview ? pvp.Width : tw, sh = preview ? pvp.Height : th; // what the depth prepass covered
     c[7][0] = sw ? 1.0f / sw : 0, c[7][1] = sh ? 1.0f / sh : 0, c[7][2] = prepass_done ? lv.ao_strength : 0;
     memcpy(c[8], srows, 48), memcpy(c[11], crows, 48);
-    c[14][0] = 1.0f / SMAP, c[14][1] = 1.0f / CMAP;
+    c[14][0] = 1.0f / SMAP, c[14][1] = 1.0f / CMAP, c[14][2] = color_shadows;
     memcpy(c[15], lv.water, 12);
     IDirect3DDevice9_SetPixelShaderConstantF(d, 0, c[0], 16);
     float lit[3][4] = { { light_grid[0], light_grid[1], light_grid[2], light_grid[3] }, { lv.hold, lv.exposure, lv.contrast * 1.26f, lv.shadow_y + origin[1] },
@@ -926,8 +1065,8 @@ static void bind_common(hd_dev d)
     sampler(d, SMP_SKY, D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTADDRESS_CLAMP);
     IDirect3DDevice9_SetTexture(d, SMP_SHADOW, shadow_built ? (IDirect3DBaseTexture9 *)smap : (IDirect3DBaseTexture9 *)white);
     IDirect3DDevice9_SetTexture(d, SMP_CMAP, cmap_used ? (IDirect3DBaseTexture9 *)cmap : (IDirect3DBaseTexture9 *)white);
-    sampler(d, SMP_SHADOW, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
-    sampler(d, SMP_CMAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
+    sampler(d, SMP_SHADOW, color_shadows ? D3DTEXF_POINT : D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
+    sampler(d, SMP_CMAP, color_shadows ? D3DTEXF_POINT : D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
     IDirect3DDevice9_SetTexture(d, SMP_AO, prepass_done ? (IDirect3DBaseTexture9 *)ao.t : (IDirect3DBaseTexture9 *)white);
     sampler(d, SMP_AO, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
     IDirect3DDevice9_SetTexture(d, SMP_DEPTH, prepass_done ? (IDirect3DBaseTexture9 *)zt.t : (IDirect3DBaseTexture9 *)white);
@@ -985,7 +1124,7 @@ static void bind_material(hd_dev d, const struct mat *m, int pass)
         IDirect3DDevice9_SetRenderState(d, D3DRS_CULLMODE, m->nstrength > 0.5f ? D3DCULL_CW : D3DCULL_NONE);
         IDirect3DDevice9_SetRenderState(d, D3DRS_ZWRITEENABLE, m->nstrength > 0.5f);
         IDirect3DDevice9_SetVertexShader(d, v_inst);
-        IDirect3DDevice9_SetPixelShader(d, p_glass);
+        IDirect3DDevice9_SetPixelShader(d, m->nstrength > 0.5f ? p_glass_frame : p_glass);
         return;
     }
     if (pass == PASS_NEAR_Z) { // the colour pass's vertex shaders, so its depth matches exactly
@@ -996,7 +1135,7 @@ static void bind_material(hd_dev d, const struct mat *m, int pass)
     }
     if (pass != PASS_COLOUR && pass != PASS_NEAR) {
         IDirect3DDevice9_SetVertexShader(d, m->kind == GRASS ? v_grass_z : v_inst_z);
-        IDirect3DDevice9_SetPixelShader(d, p_depth);
+        IDirect3DDevice9_SetPixelShader(d, pass == PASS_SHADOW && color_shadows ? p_shadow_depth : p_depth);
         return;
     }
     IDirect3DDevice9_SetTexture(d, SMP_NORMAL, m->normal ? (IDirect3DBaseTexture9 *)m->normal : (IDirect3DBaseTexture9 *)flat);
@@ -1141,6 +1280,7 @@ void hd_additions(hd_dev d)
     if (additions_done || scene_no < 0) return;
     additions_done = 1;
     save_state(d);
+    hardware_vp(d);
     plain_states(d);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZENABLE, TRUE);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZWRITEENABLE, TRUE);
@@ -1166,6 +1306,7 @@ static void draw_near(hd_dev d)
     for (UINT i = 0; i < nchunks; i++) any |= vis[i] & 4;
     if (!any) return;
     save_state(d);
+    hardware_vp(d);
     plain_states(d);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZENABLE, TRUE);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZWRITEENABLE, TRUE);
@@ -1210,6 +1351,7 @@ static void draw_glass(hd_dev d)
 {
     if (!has_glass) return;
     save_state(d);
+    hardware_vp(d);
     plain_states(d);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZENABLE, TRUE);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZWRITEENABLE, FALSE);
@@ -1232,6 +1374,7 @@ void hd_prepass_begin(hd_dev d)
 {
     unbind_common(d);
     save_state(d);
+    hardware_vp(d);
     plain_states(d);
     IDirect3DDevice9_GetRenderTarget(d, 0, &saved_rt);
     IDirect3DDevice9_GetDepthStencilSurface(d, &saved_ds);
@@ -1363,6 +1506,7 @@ static void light_rows(float rows[3][4], float cl[4][4], const float *ctr, float
 
 static void shadow_target(hd_dev d, IDirect3DSurface9 *color, IDirect3DSurface9 *depth, UINT size)
 {
+    unbind_common(d);
     IDirect3DDevice9_GetRenderTarget(d, 0, &saved_rt);
     IDirect3DDevice9_GetDepthStencilSurface(d, &saved_ds);
     IDirect3DDevice9_GetViewport(d, &saved_vp);
@@ -1370,9 +1514,9 @@ static void shadow_target(hd_dev d, IDirect3DSurface9 *color, IDirect3DSurface9 
     IDirect3DDevice9_SetDepthStencilSurface(d, depth);
     D3DVIEWPORT9 v = { 0, 0, size, size, 0, 1 };
     IDirect3DDevice9_SetViewport(d, &v);
-    IDirect3DDevice9_Clear(d, 0, NULL, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+    IDirect3DDevice9_Clear(d, 0, NULL, D3DCLEAR_ZBUFFER | (color_shadows ? D3DCLEAR_TARGET : 0), 0xffffffff, 1.0f, 0);
     plain_states(d);
-    IDirect3DDevice9_SetRenderState(d, D3DRS_COLORWRITEENABLE, 0);
+    IDirect3DDevice9_SetRenderState(d, D3DRS_COLORWRITEENABLE, color_shadows ? D3DCOLORWRITEENABLE_RED : 0);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZENABLE, TRUE);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZWRITEENABLE, TRUE);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
@@ -1380,7 +1524,6 @@ static void shadow_target(hd_dev d, IDirect3DSurface9 *color, IDirect3DSurface9 
     union { float f; DWORD u; } slope = { 1.6f }, bias = { 0.00004f };
     IDirect3DDevice9_SetRenderState(d, D3DRS_SLOPESCALEDEPTHBIAS, slope.u);
     IDirect3DDevice9_SetRenderState(d, D3DRS_DEPTHBIAS, bias.u);
-    unbind_common(d);
 }
 
 static void shadow_done(hd_dev d)
@@ -1409,13 +1552,14 @@ void hd_shadow_begin(hd_dev d)
     float cl[4][4];
     light_rows(srows, cl, ctr, hw, -2 * hw, 2 * hw, 0.0004f);
     save_state(d);
-    shadow_target(d, null_s, smap_s, SMAP);
+    hardware_vp(d);
+    shadow_target(d, smap_color, smap_depth, SMAP);
     vs_constants(d, cl, NULL);
     float mat[4] = { 0, 0, 0, 0.1f };
     IDirect3DDevice9_SetPixelShaderConstantF(d, 16, mat, 1);
     IDirect3DDevice9_SetVertexDeclaration(d, d_world);
     IDirect3DDevice9_SetVertexShader(d, v_world_z);
-    IDirect3DDevice9_SetPixelShader(d, p_depth);
+    IDirect3DDevice9_SetPixelShader(d, color_shadows ? p_shadow_depth : p_depth);
     memcpy(cclip, cl, 64);
     if (!door_counts[1 - door_capture]) log_line("hd: static shadow map covers %.0f units", 2 * hw);
 }
@@ -1452,8 +1596,8 @@ void hd_cmap_begin(hd_dev d, const float *centre)
     light_rows(crows, cl, snapped, 1400, -3000, 3000, 0.001f);
     memcpy(cclip, cl, 64);
     save_state(d);
-    shadow_target(d, null_c, cmap_s, CMAP);
-    IDirect3DDevice9_SetPixelShader(d, NULL);
+    shadow_target(d, cmap_color, cmap_depth, CMAP);
+    IDirect3DDevice9_SetPixelShader(d, color_shadows ? p_char_depth : NULL);
     for (DWORD s = 0; s < 8; s++) IDirect3DDevice9_SetTexture(d, s, NULL);
     IDirect3DDevice9_SetVertexDeclaration(d, d_char);
     IDirect3DDevice9_SetVertexShader(d, v_char_z);
@@ -1636,6 +1780,7 @@ void hd_solid_flush(hd_dev d)
     if (!nqueued) return;
     hd_camera(d);
     save_state(d);
+    hardware_vp(d);
     plain_states(d);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZENABLE, TRUE);
     IDirect3DDevice9_SetRenderState(d, D3DRS_ZWRITEENABLE, TRUE);
@@ -1666,6 +1811,7 @@ void hd_solid_flush(hd_dev d)
 
 void hd_merge_buffers(hd_dev d, struct IDirect3DVertexBuffer9 *v, struct IDirect3DIndexBuffer9 *i)
 {
+    hardware_vp(d);
     IDirect3DDevice9_SetStreamSource(d, 0, v, 0, 36);
     IDirect3DDevice9_SetIndices(d, i);
 }

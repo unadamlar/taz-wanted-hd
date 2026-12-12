@@ -7,6 +7,7 @@
 #define COBJMACROS
 #include "proxy.h"
 #include "game.h"
+#include "presentation.h"
 
 #define GAME_PP ((D3DPRESENT_PARAMETERS *)0x7420a4)
 #define SETTLE_MS 600 // Left/Right through several resolutions makes one change, not one each
@@ -16,6 +17,29 @@ static HRESULT (WINAPI *real_Reset)(IDirect3DDevice8 *, D3DPRESENT_PARAMETERS *)
 static volatile LONG state; // 0 idle, 1 change requested, 2 reported lost, 3 reported needs reset
 static UINT want_w, want_h, want_interval;
 static DWORD asked_at;
+static HWND borderless_window;
+
+void display_borderless(HWND window, UINT width, UINT height)
+{
+    MONITORINFO info = { .cbSize = sizeof info };
+    if (!GetMonitorInfoA(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &info)) return;
+    borderless_window = window;
+    LONG_PTR style = GetWindowLongPtrA(window, GWL_STYLE);
+    LONG_PTR borderless = (style & ~(WS_CAPTION | WS_THICKFRAME)) | WS_POPUP;
+    UINT flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER;
+    if (style != borderless) {
+        SetWindowLongPtrA(window, GWL_STYLE, borderless);
+        flags |= SWP_FRAMECHANGED;
+    }
+    RECT r = info.rcMonitor;
+    UINT mw = r.right - r.left, mh = r.bottom - r.top;
+    UINT w = mw, h = mh;
+    if (width && height) {
+        if ((UINT64)width * mh < (UINT64)height * mw) w = (UINT64)width * mh / height;
+        else h = (UINT64)height * mw / width;
+    }
+    SetWindowPos(window, NULL, r.left + (LONG)(mw - w) / 2, r.top + (LONG)(mh - h) / 2, w, h, flags);
+}
 
 // The game's render targets (reflections, effects): a list from 0x742e70, next at +0x60, ending at
 // 0x742e10; +0x84 its depth buffer. Its alt-tab path frees that buffer and then, seeing 0, never makes
@@ -98,6 +122,8 @@ static HRESULT WINAPI hook_Reset(IDirect3DDevice8 *dev, D3DPRESENT_PARAMETERS *p
     overlay_reset(dev);
     if (state != 3 || pp != GAME_PP) {
         HRESULT hr = real_Reset(dev, pp);
+        if (SUCCEEDED(hr) && pp->Windowed && borderless_window)
+            display_borderless(borderless_window, pp->BackBufferWidth, pp->BackBufferHeight);
         if (settings.tests) log_line("device: Reset after a real loss 0x%08lx", hr);
         return hr;
     }
@@ -105,6 +131,8 @@ static HRESULT WINAPI hook_Reset(IDirect3DDevice8 *dev, D3DPRESENT_PARAMETERS *p
     D3DPRESENT_PARAMETERS old = *pp;
     if (want_w && want_h) pp->BackBufferWidth = want_w, pp->BackBufferHeight = want_h;
     if (!pp->Windowed) pp->FullScreen_PresentationInterval = want_interval;
+    else if (borderless_window)
+        pp->FullScreen_PresentationInterval = want_interval == D3DPRESENT_INTERVAL_ONE ? TAZ_WINDOWED_VSYNC : D3DPRESENT_INTERVAL_DEFAULT;
     IDirect3D8 *d3d;
     D3DDEVICE_CREATION_PARAMETERS cp;
     if (SUCCEEDED(IDirect3DDevice8_GetDirect3D(dev, &d3d))) {
@@ -127,13 +155,16 @@ static HRESULT WINAPI hook_Reset(IDirect3DDevice8 *dev, D3DPRESENT_PARAMETERS *p
         *pp = old;
         hr = real_Reset(dev, pp);
     } else {
+        int vsync = pp->Windowed ? pp->FullScreen_PresentationInterval == TAZ_WINDOWED_VSYNC || pp->SwapEffect == D3DSWAPEFFECT_COPY_VSYNC
+                                 : pp->FullScreen_PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE;
         log_line("display: %ux%u, %s, %u samples", pp->BackBufferWidth, pp->BackBufferHeight,
-                 pp->FullScreen_PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? "vsync off" : "vsync on",
-                 pp->MultiSampleType);
+                 vsync ? "vsync on" : "vsync off", pp->MultiSampleType);
     }
     ((void (*)(void))0x573510)();
     for (int i = 0; i < nhad; i++) *(void **)(had_depth[i] + 0x84) = (void *)1;
     textures_reset(dev);
+    if (SUCCEEDED(hr) && pp->Windowed && borderless_window)
+        display_borderless(borderless_window, pp->BackBufferWidth, pp->BackBufferHeight);
     if (SUCCEEDED(hr) && (pp->BackBufferWidth != old.BackBufferWidth || pp->BackBufferHeight != old.BackBufferHeight))
         resize_game(pp->BackBufferWidth, pp->BackBufferHeight);
     return hr;

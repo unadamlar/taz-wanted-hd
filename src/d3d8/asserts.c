@@ -54,27 +54,32 @@ static void WINAPI hook_ExitProcess(UINT code)
 // Logs crashes (the game's runtime turns them into a silent ExitProcess with the exception code).
 static LONG WINAPI on_exception(EXCEPTION_POINTERS *e)
 {
-    static int logged;
+    static LONG logged;
     DWORD code = e->ExceptionRecord->ExceptionCode;
-    if (code != EXCEPTION_ACCESS_VIOLATION || logged++ > 4) return EXCEPTION_CONTINUE_SEARCH;
+    if (code != EXCEPTION_ACCESS_VIOLATION || InterlockedIncrement(&logged) > 5) return EXCEPTION_CONTINUE_SEARCH;
     CONTEXT *c = e->ContextRecord;
-    log_line("crash: access violation at %p (%s %p), eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx esp=%08lx",
+    log_line("crash: access violation at %p (%s %p), eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx ebp=%08lx esp=%08lx",
              e->ExceptionRecord->ExceptionAddress, e->ExceptionRecord->ExceptionInformation[0] ? "writing" : "reading",
-             (void *)e->ExceptionRecord->ExceptionInformation[1], c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi, c->Esp);
+             (void *)e->ExceptionRecord->ExceptionInformation[1], c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi, c->Ebp, c->Esp);
     HMODULE m = NULL;
     char name[MAX_PATH] = "?";
     if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                            (LPCSTR)e->ExceptionRecord->ExceptionAddress, &m))
         GetModuleFileNameA(m, name, sizeof name);
     log_line("crash: in %s +%#lx", name, (DWORD)((BYTE *)e->ExceptionRecord->ExceptionAddress - (BYTE *)m));
-    DWORD *obj = (DWORD *)c->Ecx;
-    if (!IsBadReadPtr(obj, 32))
+    MEMORYSTATUSEX memory = { .dwLength = sizeof memory };
+    if (GlobalMemoryStatusEx(&memory))
+        log_line("crash: %llu MiB free virtual address space", memory.ullAvailVirtual >> 20);
+    // IsBadReadPtr can raise another access violation when called from this handler.
+    HANDLE process = GetCurrentProcess();
+    DWORD obj[8];
+    if (ReadProcessMemory(process, (LPCVOID)c->Ecx, obj, sizeof obj, NULL))
         log_line("crash: ecx object %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx", obj[0], obj[1], obj[2], obj[3], obj[4],
                  obj[5], obj[6], obj[7]);
-    DWORD *stack = (DWORD *)c->Esp;
-    for (int i = 0; i < 24; i += 8)
-        log_line("crash: stack %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx", stack[i], stack[i + 1], stack[i + 2],
-                 stack[i + 3], stack[i + 4], stack[i + 5], stack[i + 6], stack[i + 7]);
+    DWORD stack[8];
+    for (UINT i = 0; i < 3 && ReadProcessMemory(process, (LPCVOID)(c->Esp + i * sizeof stack), stack, sizeof stack, NULL); i++)
+        log_line("crash: stack %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx", stack[0], stack[1], stack[2],
+                 stack[3], stack[4], stack[5], stack[6], stack[7]);
     textures_dump_recent();
     return EXCEPTION_CONTINUE_SEARCH;
 }

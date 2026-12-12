@@ -24,10 +24,14 @@ What it does
   level or quit the game; the game's own save slots work as before.
 
 Install (Windows 10 or 11)
-The easy way is the one-file installer from the same download page (taz-wanted-hd-VERSION-setup.exe):
-run it and it finds your game and copies the mod in. It also sets one flag in your taz.exe so the
-game can use 4 GB of memory instead of 2; this changes the file's checksum, and uninstalling puts
-it back exactly. From this zip, by hand (the game then keeps its 2 GB limit, which is enough today):
+Run the one-file installer from the same download page (taz-wanted-hd-VERSION-setup.exe).
+It finds your game, copies the mod and sets the Large Address Aware flag on the retail taz.exe.
+This raises the game's virtual address space limit from 2 GB to 4 GB on 64-bit Windows.
+In a Windows VM using Microsoft Basic Render Driver, Remaster used about 2.9 GiB of virtual
+address space in Yosemite Zoo. Uninstalling with the installer restores the original flag.
+
+Copying these files by hand leaves the executable's address space limit as it was. Use the
+full Windows installer if your retail copy still has the 2 GB limit.
 1. Copy d3d8.dll and the taz-hd folder into the game folder, next to taz.exe.
 2. Run taz.exe.
 

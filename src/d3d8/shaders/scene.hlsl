@@ -20,7 +20,7 @@ float4 EYE       : register(c6);
 float4 SCREEN    : register(c7);    // 1 / w, 1 / h, AO strength, 1 / depth far
 float4 SROW[3]   : register(c8);    // static shadow rows
 float4 CROW[3]   : register(c11);   // character shadow rows
-float4 TEXEL     : register(c14);   // static texel, character texel
+float4 TEXEL     : register(c14);   // static texel, character texel, use colour depth
 float4 WATER     : register(c15);
 float4 MAT       : register(c16);   // 1 / tile, normal strength, roughness, alpha cut
 float4 TINT      : register(c17);
@@ -121,7 +121,7 @@ V2P vs_inst(InstIn i)
     return o;
 }
 
-struct DepthOut { float4 p : POSITION; float2 uv : TEXCOORD0; float z : TEXCOORD1; };
+struct DepthOut { float4 p : POSITION; float2 uv : TEXCOORD0; float z : TEXCOORD1; float clip_z : TEXCOORD2; };
 
 DepthOut vs_world_depth(WorldIn i)
 {
@@ -130,6 +130,7 @@ DepthOut vs_world_depth(WorldIn i)
     o.p = clip_of(float3(dot(WORLD[0], q), dot(WORLD[1], q), dot(WORLD[2], q)));
     o.uv = i.uv;
     o.z = o.p.w;
+    o.clip_z = o.p.z;
     return o;
 }
 
@@ -140,6 +141,7 @@ DepthOut vs_inst_depth(InstIn i)
     o.p = v.p;
     o.uv = i.uv;
     o.z = v.p.w;
+    o.clip_z = v.p.z;
     return o;
 }
 
@@ -148,6 +150,18 @@ float4 ps_depth(DepthOut i) : COLOR
 {
     clip(tex2D(BASE, i.uv).a - MAT.w);
     return i.z;
+}
+
+// A colour shadow target stores projected depth from the orthographic light.
+float4 ps_shadow_depth(DepthOut i) : COLOR
+{
+    clip(tex2D(BASE, i.uv).a - MAT.w);
+    return i.clip_z;
+}
+
+float sum_shadow(float4 samples, float z)
+{
+    return dot(TEXEL.z > 0.5 ? step(saturate(z), samples) : samples, 1);
 }
 
 float tap(float2 uv, float z, float2 d) { return tex2Dproj(SHADOW, float4(uv + d, z, 1)).r; }
@@ -161,15 +175,20 @@ float sun_shadow(float3 w, float2 vpos)
     float3 c = float3(dot(CROW[0], q), dot(CROW[1], q), dot(CROW[2], q));
     float a = frac(52.9829 * frac(dot(vpos, float2(0.0671, 0.00584)))) * 6.2832;
     float2 r = float2(cos(a), sin(a)), u = float2(-r.y, r.x);
-    float2 k = FOG.w * TEXEL.x, m = 1.6 * TEXEL.y;
-    float lit = tap(s.xy, s.z, k * (0.18 * r + 0.10 * u)) + tap(s.xy, s.z, k * (-0.31 * r + 0.22 * u))
-              + tap(s.xy, s.z, k * (0.45 * r - 0.26 * u)) + tap(s.xy, s.z, k * (-0.12 * r - 0.58 * u))
-              + tap(s.xy, s.z, k * (0.63 * r + 0.39 * u)) + tap(s.xy, s.z, k * (-0.71 * r + 0.34 * u))
-              + tap(s.xy, s.z, k * (0.26 * r + 0.84 * u)) + tap(s.xy, s.z, k * (-0.49 * r - 0.78 * u))
-              + tap(s.xy, s.z, k * (0.93 * r - 0.17 * u)) + tap(s.xy, s.z, k * (-0.97 * r - 0.12 * u))
-              + tap(s.xy, s.z, k * (0.52 * r - 0.83 * u)) + tap(s.xy, s.z, k * (0.05 * r + 0.99 * u));
-    float ch = ctap(c.xy, c.z, m * (0.5 * r + 0.5 * u)) + ctap(c.xy, c.z, m * (-0.5 * r + 0.5 * u))
-             + ctap(c.xy, c.z, m * (0.5 * r - 0.5 * u)) + ctap(c.xy, c.z, m * (-0.5 * r - 0.5 * u));
+    float k = FOG.w * TEXEL.x, m = 1.6 * TEXEL.y;
+    float2 sr = r * k, su = u * k, cr = r * m, cu = u * m;
+    float4 a0 = float4(tap(s.xy, s.z, 0.18 * sr + 0.10 * su), tap(s.xy, s.z, -0.31 * sr + 0.22 * su),
+                       tap(s.xy, s.z, 0.45 * sr - 0.26 * su), tap(s.xy, s.z, -0.12 * sr - 0.58 * su));
+    float4 a1 = float4(tap(s.xy, s.z, 0.63 * sr + 0.39 * su), tap(s.xy, s.z, -0.71 * sr + 0.34 * su),
+                       tap(s.xy, s.z, 0.26 * sr + 0.84 * su), tap(s.xy, s.z, -0.49 * sr - 0.78 * su));
+    float4 a2 = float4(tap(s.xy, s.z, 0.93 * sr - 0.17 * su), tap(s.xy, s.z, -0.97 * sr - 0.12 * su),
+                       tap(s.xy, s.z, 0.52 * sr - 0.83 * su), tap(s.xy, s.z, 0.05 * sr + 0.99 * su));
+    float4 ac = float4(ctap(c.xy, c.z, 0.5 * cr + 0.5 * cu), ctap(c.xy, c.z, -0.5 * cr + 0.5 * cu),
+                       ctap(c.xy, c.z, 0.5 * cr - 0.5 * cu), ctap(c.xy, c.z, -0.5 * cr - 0.5 * cu));
+    float z = saturate(s.z);
+    float4 lit_samples = TEXEL.z > 0.5 ? step(z, a0) + step(z, a1) + step(z, a2) : a0 + a1 + a2;
+    float lit = dot(lit_samples, 1);
+    float ch = sum_shadow(ac, c.z);
     return lit / 12 * (ch / 4);
 }
 
@@ -279,14 +298,14 @@ float3 uv_normal(float3 n, float3 w, float2 uv)
 }
 
 // The scene value the tone curve (post.hlsl film) turns into this display value, per channel.
-float3 unfilm(float3 d, float contrast)
+float3 unfilm(float3 c, float contrast)
 {
-    float3 s = clamp(pow(saturate(d), 1 / contrast) - 0.5, -0.47, 0.44);
+    float3 s = clamp(pow(clamp(c, 0.00001, 1), (1 / 2.2) / contrast) - 0.5, -0.47, 0.44);
     float3 x = s / sqrt(1 - 4 * s * s) / 2.4 + 0.606;
     return 0.18 * pow(2, 16.5 * x - 10);
 }
 
-float3 held_by(float3 c, float exposure, float contrast) { return unfilm(to_gamma(c), contrast) / exposure; }
+float3 held_by(float3 c, float exposure, float contrast) { return unfilm(c, contrast) / exposure; }
 
 float3 held(float3 c) { return held_by(c, HOLD.y, HOLD.z); }
 
@@ -294,11 +313,6 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
 {
     float4 tex = tex2D(BASE, i.uv);
     float3 vc = i.c.rgb;
-    if (EMIT.y < -50 && i.c.a < 0.45) {
-        // Vertex alpha fades along the cone. Flat face normals would give each panel a different brightness.
-        float fade = i.c.a * lerp(1.1, 1.7, smoothstep(0.0, 0.3, i.c.a));
-        return float4(to_gamma(to_linear(saturate(tex.rgb * vc * 2)) * EMIT.x), fade);
-    }
     // A night level's colour is baked into its vertices as blue light: keep how bright, not the tint.
     if (EMIT.w > 0) {
         float m = max(vc.r, max(vc.g, vc.b));
@@ -336,7 +350,13 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
         float t = saturate((dot(tex.rgb, float3(0.3, 0.59, 0.11)) - EMIT.y) * EMIT.z);
         c += to_linear(tex.rgb) * t * t * (3 - 2 * t) * EMIT.x;
     }
-    return float4(to_gamma(fogged(c, i.wp.xyz)), tex.a * i.c.a * 2);
+    float4 out_col = float4(fogged(c, i.wp.xyz), tex.a * i.c.a * 2);
+    if (EMIT.y < -50 && i.c.a < 0.45) {
+        // Vertex alpha fades along the cone. Flat face normals would give each panel a different brightness.
+        float fade = i.c.a * lerp(1.1, 1.7, smoothstep(0.0, 0.3, i.c.a));
+        out_col = float4(to_linear(saturate(tex.rgb * i.c.rgb * 2)) * EMIT.x, fade);
+    }
+    return float4(to_gamma(out_col.rgb), out_col.a);
 }
 
 // Additions: card, grass or solid.
@@ -412,7 +432,7 @@ float4 ps_space(float2 uv : TEXCOORD0) : COLOR
     return float4(to_gamma(max(l + (c - l) / 0.86, 0)), 1); // the curve's own desaturation, undone
 }
 
-// The dome: clear glass with a sheen at grazing angles and the sun's glint, or its steel frame (MAT.y 1). Like the game's,
+// The dome: clear glass with a sheen at grazing angles and the sun's glint, or its steel frame. Like the game's,
 // what is right by the camera doesn't draw, so no bar crosses the view.
 float4 ps_glass(V2P i, float2 vpos : VPOS) : COLOR
 {
@@ -420,12 +440,15 @@ float4 ps_glass(V2P i, float2 vpos : VPOS) : COLOR
     if (dot(n, v) < 0) n = -n;
     float far = saturate((distance(EYE.xyz, i.wp.xyz) - 520) / 360);
     far *= far * (3 - 2 * far);
-    if (MAT.y > 0.5) return float4(to_gamma(shade(TINT.rgb, n, i.wp.xyz, vpos, 1, 1 - MAT.z)) * far, far);
+#ifdef GLASS_FRAME
+    return float4(to_gamma(shade(TINT.rgb, n, i.wp.xyz, vpos, 1, 1 - MAT.z)) * far, far);
+#else
     float3 r = reflect(-v, n);
     float f = 0.03 + 0.5 * pow(1 - saturate(dot(n, v)), 4);
     float up = saturate(r.y * 0.5 + 0.5), sun = saturate(dot(r, SUN.xyz));
     float3 sheen = lerp(float3(0.05, 0.07, 0.2), float3(0.55, 0.7, 1.0), up * up) * f + SUN_COL.rgb * (pow(sun, 120) * 0.05 + pow(sun, 1500) * 5);
     return float4(to_gamma(sheen) * far, f * far);
+#endif
 }
 
 float4 ZPROJ : register(c33); // projection's z scale and offset
@@ -507,7 +530,9 @@ float4 BONES[48]  : register(c0);
 float4 LIGHT[4]   : register(c92);
 float4 NBONES     : register(c96);
 
-float4 vs_char_depth(float3 p : POSITION, float3 weight : TEXCOORD1, float4 palette : TEXCOORD2) : POSITION
+struct CharDepthOut { float4 p : POSITION; float clip_z : TEXCOORD2; };
+
+CharDepthOut vs_char_depth(float3 p : POSITION, float3 weight : TEXCOORD1, float4 palette : TEXCOORD2)
 {
     float4 q = float4(p, 1), m = 0;
     float3 w = weight;
@@ -519,8 +544,13 @@ float4 vs_char_depth(float3 p : POSITION, float3 weight : TEXCOORD1, float4 pale
         m.xyz += w[k] * float3(dot(BONES[b], q), dot(BONES[b + 1], q), dot(BONES[b + 2], q));
     }
     m.w = 1;
-    return float4(dot(LIGHT[0], m), dot(LIGHT[1], m), dot(LIGHT[2], m), dot(LIGHT[3], m));
+    CharDepthOut o;
+    o.p = float4(dot(LIGHT[0], m), dot(LIGHT[1], m), dot(LIGHT[2], m), dot(LIGHT[3], m));
+    o.clip_z = o.p.z;
+    return o;
 }
+
+float4 ps_char_depth(CharDepthOut i) : COLOR { return i.clip_z; }
 
 // Characters: the game's vs_1_1 skinning, patched to also output world position (oT2) and normal (oT3).
 struct CharIn { float2 uv : TEXCOORD0; float3 w : TEXCOORD2; float3 n : TEXCOORD3; float3 bp : TEXCOORD4; float3 bn : TEXCOORD5; float4 c : COLOR0; };
@@ -572,8 +602,9 @@ float4 ps_char(CharIn i) : COLOR
     float4 q = float4(i.w, 1);
     float3 s = float3(dot(SROW[0], q), dot(SROW[1], q), dot(SROW[2], q));
     float2 d = 1.5 * TEXEL.x;
-    float sh = (tex2Dproj(SHADOW, float4(s.xy + d, s.z, 1)).r + tex2Dproj(SHADOW, float4(s.xy - d, s.z, 1)).r
-              + tex2Dproj(SHADOW, float4(s.xy + float2(d.x, -d.y), s.z, 1)).r + tex2Dproj(SHADOW, float4(s.xy + float2(-d.x, d.y), s.z, 1)).r) / 4;
+    float4 samples = float4(tap(s.xy, s.z, d), tap(s.xy, s.z, -d),
+                            tap(s.xy, s.z, float2(d.x, -d.y)), tap(s.xy, s.z, float2(-d.x, d.y)));
+    float sh = sum_shadow(samples, s.z) / 4;
     float3 amb = lerp(GND_AMB.rgb, SKY_AMB.rgb, n.y * 0.5 + 0.5) * (0.5 + 0.25 * saturate(n.y + 0.4) + 1.45 * shoulder);
     // Character paint is authored brighter and more saturated than the world's albedo. Pulled towards a warm
     // grey: a neutral one turned the brown fur magenta.

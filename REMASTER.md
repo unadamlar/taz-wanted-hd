@@ -15,6 +15,16 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
   (`final-B-pass2-vs-pass3.jpg`, `final-A-pass2-vs-pass3.jpg`, `final-C-strip.jpg`). The user likes the direction.
 - In game (`src/d3d8/look.c`, `hd.c`, off unless `tests=1` and `look=N`): `look=0` is off and any other value is the
   Remaster look. Live: a `taz-hd\look` file holding N. F11 cycles Remaster, HD and Original 2002.
+- Windows 10 in WinBoat (2026-12-11): the RDP adapter requires borderless presentation and a separate
+  R32F shadow target. The full installer enables Large Address Aware on the retail executable. Continue
+  from slot one reached Yosemite Zoo, and quicksave, quickload, City Hub and a live display reset worked.
+  At 1280×720 with 4× MSAA the software renderer averaged 1089 ms/frame in the Zoo. At 640×360
+  without MSAA it averaged 492 ms/frame. GPU-backed Proton held the 60 Hz cap in Zoo and City at
+  2880×1800 with 4× MSAA. Physical Windows GPU performance still needs a hardware measurement.
+- WinBoat CPU scaling in Yosemite Zoo, same save and camera, 1280×720 and 4× MSAA with 6 GiB guest RAM:
+  increasing the VM from 4 to 8 vCPUs reduced Remaster frame time from 1063 to 787 ms. At 8 vCPUs F11 HD
+  measured 343 ms and F11 Original measured 143 ms. An isolated shader build that skipped the surface
+  shadow lookups while still drawing the shadow maps measured 747 ms. The guest uses Microsoft WARP.
 - Step 1 is done (2026-11-21): the whole mod runs on Direct3D 9 through a built-in d3d8to9, and the hub's 5,353 static
   world pieces draw as 832 merged draws. Checked in game: `extracted/look/reports/step1/`.
 - Step 2 is done (2026-11-22): the zoo hub draws pass 3's materials, foliage, grass, sky, water, soft shadows, AO, bloom

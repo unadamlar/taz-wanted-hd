@@ -84,12 +84,15 @@ cropped to where only the textures differ.</sub>
    game, click Browse and pick the folder with `taz.exe` in it.
 3. Click Play now, or start the game as usual.
 
-Windows may say "Windows protected your PC" because the installer isn't signed: More info > Run
-anyway. The installer sets one flag in your `taz.exe` so the game can use 4 GB of memory instead of 2. To remove the mod, run the
-installer again and click Uninstall, which also puts `taz.exe` back exactly as it was.
+Windows may say "Windows protected your PC" because the installer isn't signed. Choose **More info**
+and then **Run anyway**. The installer sets the Large Address Aware flag on the retail `taz.exe`,
+raising its virtual address space limit from 2 GB to 4 GB on 64-bit Windows. In a Windows VM using
+Microsoft Basic Render Driver, Remaster used about 2.9 GiB of virtual address space in Yosemite Zoo.
+To remove the mod and restore the original flag, run the installer again and click Uninstall.
 
-To install by hand, download `taz-wanted-hd-<version>.zip` instead and copy `d3d8.dll` and
-the `taz-hd` folder into the game folder, next to `taz.exe`.
+For a manual install, extract the ZIP and copy `d3d8.dll` and the `taz-hd` folder next to
+`taz.exe`. Copying files leaves the executable's address space limit as it was. Use the full
+Windows installer if your retail copy still has the 2 GB limit.
 
 ### Linux and Steam Deck
 
