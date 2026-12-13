@@ -1,11 +1,12 @@
 """Remaster versions of the four loading screens, from the game's own art: the flat lilac backdrop becomes the
 remaster's deep blue with a soft light, and the characters and logos keep their colours.
 
+  Requires rsvg-convert for the Remaster lettering.
   python3 tools/look/loadscreens.py <extracted/upscaled> <look folder>   # writes <look folder>/screens/splshscr/splashpc/*.png
 """
-import os, sys
+import io, os, subprocess, sys
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageFilter
 
 NAMES = ("splash", "splash02", "splash04", "splash5")
 WHITE_BACKDROP = "splash"  # its checker's white squares are cut off from the border by the lilac ones
@@ -53,26 +54,20 @@ def regrade(rgb, white_backdrop=False):
     return rgb * (1 - mask[..., None]) + new * mask[..., None]
 
 
-def badge(image, name):
-    # Stay above the level name and clear of the vertical film strip on the left.
-    draw = ImageDraw.Draw(image)
-    w, h = image.size
-    x, y = round(w * 0.92), round(h * (0.32 if name == "splash04" else 0.65))
-    font = ImageFont.truetype("DejaVuSans-BoldOblique.ttf", round(w * 0.022))
-    left = x - round(draw.textlength("REMASTER", font)) - 76
-    for dy, colour in ((10, "#071033"), (0, "#ffcb38")):
-        draw.polygon([(left + 20, y - 44 + dy), (x, y - 44 + dy),
-                      (x - 20, y + 44 + dy), (left, y + 44 + dy)], colour)
-    draw.text(((left + x) // 2, y), "REMASTER", font=font, anchor="mm", fill="#101b49")
-
-
 def main(src, look):
     out = os.path.join(look, "screens", "splshscr", "splashpc")
     os.makedirs(out, exist_ok=True)
+    svg = os.path.join(os.path.dirname(__file__), "remaster.svg")
+    wordmark = Image.open(io.BytesIO(subprocess.check_output(["rsvg-convert", svg]))).convert("RGBA")
     for n in NAMES:
         rgb = np.asarray(Image.open(os.path.join(src, "splshscr", "splashpc", n + ".png")).convert("RGB"), np.float32) / 255
         image = Image.fromarray((regrade(rgb, n == WHITE_BACKDROP) * 255 + 0.5).astype(np.uint8))
-        badge(image, n)
+        # Leave room for the progress bar below the title and the level name at the bottom.
+        w, h = image.size
+        width = round(w * 0.275)
+        mark = wordmark.resize((width, round(width * wordmark.height / wordmark.width)), Image.Resampling.LANCZOS)
+        y = {"splash": 0.65, "splash04": 0.34}.get(n, 0.57)
+        image.paste(mark, (round(w * 0.94) - mark.width, round(h * y) - mark.height // 2), mark)
         image.save(os.path.join(out, n + ".png"), compress_level=6)
 
 

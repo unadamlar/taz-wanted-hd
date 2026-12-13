@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-6 0 568 102" width="1136" height="204">
+  <defs>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".45" stop-color="#fff69a"/>
+      <stop offset=".48" stop-color="#ffd536"/>
+      <stop offset="1" stop-color="#ff9b0a"/>
+    </linearGradient>
+    <path id="letters" fill="none" d="
+      M20 72V46Q20 36 30 36H54
+      M120 72H79Q70 72 70 63V45Q70 36 79 36H111Q120 36 120 45Q120 54 111 54H88
+      M135 72V46Q135 36 145 36H185Q195 36 195 46V72M165 36V62
+      M211 36H251Q261 36 261 46V63Q261 72 252 72H219Q210 72 210 63Q210 54 219 54H243
+      M325 36H285Q276 36 276 45Q276 54 285 54H316Q325 54 325 63Q325 72 316 72H276
+      M351 22V63Q351 72 360 72H382M340 36H379
+      M449 72H408Q399 72 399 63V45Q399 36 408 36H440Q449 36 449 45Q449 54 440 54H417
+      M464 72V46Q464 36 474 36H502"/>
+  </defs>
+  <g transform="translate(9 0) skewX(-9)" stroke-linejoin="round" stroke-linecap="square">
+    <use xlink:href="#letters" stroke="#070e3d" stroke-width="31" y="5"/>
+    <use xlink:href="#letters" stroke="#102162" stroke-width="30"/>
+    <use xlink:href="#letters" stroke="#bf5008" stroke-width="11" y="3"/>
+    <use xlink:href="#letters" stroke="url(#gold)" stroke-width="11"/>
+    <use xlink:href="#letters" stroke="#fffde2" stroke-width="2.5" y="-4"/>
+  </g>
+  <path fill="#fff" stroke="#102162" stroke-width="4" d="M532 5Q534 28 555 30Q534 32 532 55Q529 32 509 30Q529 28 532 5Z"/>
+</svg>
