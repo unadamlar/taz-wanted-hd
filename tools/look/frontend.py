@@ -15,6 +15,10 @@ def box(at, size, bevel, colour):
     for v in bm.verts:
         v.co = np.array(v.co) * size + at
     bmesh.ops.bevel(bm, geom=list(bm.edges), profile=.5, offset=bevel, segments=4 if bevel >= 2 else 1, affect='EDGES')
+    return mesh(bm, colour)
+
+
+def mesh(bm, colour):
     bmesh.ops.triangulate(bm, faces=list(bm.faces))
     bm.normal_update()
     corners = [v for f in bm.faces for v in f.verts]
@@ -98,18 +102,26 @@ def acme():
         yield box((x, 0, -80), (13, 135, 14), 4, 'ff3018')
         for y in (-56, 56):
             yield stud((x, y, -89), 5, 5, 'ffe271')
-    yield box((0, 0, -86), (150, 92, 10), 5, 'ffbd20')
+    yield box((0, 0, -86), (150, 92, 10), 4.5, 'ffbd20')
     yield box((0, 0, -91), (142, 82, 7), 3, '1d112c')
-    # Heavy block lettering stays legible at the title camera's distance.
-    for i, strokes in enumerate((
-        [(0, 0, 4, 24), (10, 0, 4, 24), (0, 20, 14, 4), (0, 9, 14, 4)],
-        [(0, 0, 4, 24), (0, 20, 13, 4), (0, 0, 13, 4)],
-        [(0, 0, 4, 24), (12, 0, 4, 24), (0, 20, 16, 4), (6, 8, 4, 16)],
-        [(0, 0, 4, 24), (0, 20, 13, 4), (0, 10, 11, 4), (0, 0, 13, 4)],
-    )):
-        for x, y, w, h in strokes:
-            yield box((2 * x + w + (-65, -31, 1, 39)[i], (2*y + h - 24) * 1.25, -96),
-                      (2*w, 2.5*h, 4), .4, 'fff7c0')
+    # Follow the painted plunger's uneven strokes, thickened for the distant camera.
+    letters = [
+        [(0, 1), (12, 57), (19, 59), (34, 0), (23, -1), (15, 41), (8, 2)],
+        [(8, 14), (8, 21), (23, 23), (24, 15)],
+        [(60, 41), (54, 46), (49, 45), (46, 37), (46, 18), (49, 11), (54, 10),
+         (61, 17), (61, 6), (56, 1), (48, 0), (41, 4), (37, 13), (36, 31),
+         (38, 45), (44, 54), (52, 57), (59, 54), (62, 49)],
+        [(66, 0), (65, 58), (75, 56), (83, 34), (90, 55), (99, 57), (102, 3),
+         (92, 0), (91, 35), (83, 14), (74, 36), (75, 1)],
+        [(107, 3), (108, 55), (131, 57), (130, 45), (117, 47), (117, 34),
+         (128, 36), (127, 25), (116, 26), (116, 11), (131, 13), (132, 0)],
+    ]
+    bm = bmesh.new()
+    for outline in letters:
+        bm.faces.new([bm.verts.new((x - 66, y - 29, -95)) for x, y in outline])
+    bm.normal_update()
+    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=2)
+    yield mesh(bm, 'fff7c0')
     yield stud((0, 86, 0), 31, 10, '461e25', (0, 1, 0))
     yield stud((0, 92, 0), 23, 6, 'f8ba46', (0, 1, 0))
 
