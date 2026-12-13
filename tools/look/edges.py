@@ -174,3 +174,22 @@ def relief(faces, field, kind, repeat):
         valid = np.repeat(valid, 3)
         parts.append((pts[valid], ns[valid]))
     return tuple(np.concatenate(items) for items in zip(*parts)) if parts else None
+
+
+def hedge_tile():
+    """Overlapping pairs of leaves with a little light across each fold."""
+    rng = np.random.default_rng(358)
+    tile = np.full((512, 512), 0.72)
+    y, x = np.mgrid[-34:35, -34:35]
+    for cx, cy in rng.integers(0, 512, (740, 2)):
+        ix = (cy + y) % 512, (cx + x) % 512
+        tilt = rng.uniform(-np.pi, np.pi)
+        light = rng.uniform(0.74, 0.92)
+        for side in (-1, 1):
+            t = tilt + side * rng.uniform(0.45, 0.86)
+            u = (x * np.cos(t) + y * np.sin(t)) / rng.uniform(16, 32)
+            v = (y * np.cos(t) - x * np.sin(t)) / rng.uniform(6, 10)
+            mask = smoothstep(0, 0.25, 1 - (2 * u - 1) ** 2 - v ** 2)
+            shade = light + 0.11 * (u - 0.5) + 0.026 * np.tanh(v * 6)
+            tile[ix] += (shade - tile[ix]) * mask
+    return np.repeat(tile[..., None], 3, axis=2).astype(np.float32)

@@ -1045,6 +1045,7 @@ def hedge(faces):
         shade = shade + 0.048 * wave + 0.065 * np.tanh(3 * band) + 0.035 * scallop
         colour = shade[..., None] * [0.31, 0.62, 0.31]
         parts.append(_sheet(grid[:, ::-1], colour[:, ::-1], wrap=True))
+    foliage, parts = _faces(*zip(*parts)), []
     for edge in sorted(walls & tops):
         a, b = np.array(edge)
         length = np.linalg.norm(b - a)
@@ -1069,7 +1070,7 @@ def hedge(faces):
                                path[-1] + radius[-1] * (ends + offset)[::-1]])
         q, n, _ = _sheet(grid[:, ::-1], 1, wrap=True)
         parts.append((q, n, np.array([0.97, 0.99, 1]) - np.maximum(-n[:, 1:2], 0) * [0.24, 0.16, 0.07]))
-    return _faces(*zip(*parts))
+    return foliage, _faces(*zip(*parts))
 
 
 def verge(faces):
