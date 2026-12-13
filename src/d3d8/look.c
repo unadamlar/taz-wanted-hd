@@ -356,7 +356,7 @@ static void char_shadows(IDirect3DDevice8 *dev)
             for (int k = 0; k < 3; k++) {
                 const float *row = e->m[88 + k];
                 pos[k] = row[3];
-                if (loaded_scene == 0) pos[k] += row[0] * e->m[0][3] + row[1] * e->m[1][3] + row[2] * e->m[2][3];
+                if (moving_set(loaded_scene)) pos[k] += row[0] * e->m[0][3] + row[1] * e->m[1][3] + row[2] * e->m[2][3];
                 dd += powf(pos[k] - eye[k], 2);
             }
             if (dd < best) best = dd, memcpy(ctr, pos, sizeof ctr);
@@ -381,7 +381,7 @@ static void char_shadows(IDirect3DDevice8 *dev)
             struct rec *e = &recs[i];
             if (e->shader || !e->vb) continue;
             float dx = e->m[0][3] - ctr[0], dy = e->m[1][3] - ctr[1], dz = e->m[2][3] - ctr[2];
-            if (loaded_scene == 0 || dx * dx + dy * dy + dz * dz < 2300 * 2300)
+            if (moving_set(loaded_scene) || dx * dx + dy * dy + dz * dz < 2300 * 2300)
                 hd_cmap_prop(d, d3d9_vb(e->vb), e->type, e->start, e->count, e->m[0]);
         }
         hd_cmap_end(d);
@@ -654,8 +654,9 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
         hd_zeppelin_field(d, 0);
         return 1;
     }
-    if (loaded_scene == PLANET_LOOK) quick_restore(dev);
-    if (loaded_scene == PLANET_LOOK && hd_space_begin(d, raw)) { // a redrawn backdrop panel, still at the game's slow turn
+    int space = loaded_scene == PLANET_LOOK || loaded_scene == TASMANIA_INTRO;
+    if (space) quick_restore(dev);
+    if (space && hd_space_begin(d, raw)) { // a redrawn backdrop panel, still at the game's slow turn
         draw_real(dev, type, start, count);
         hd_space_end(d);
         merge_state_changed();
@@ -703,10 +704,24 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     return 1;
 }
 
-// The tornado's ribbons are half turns made of five straight pieces (strips of 36-byte vertices: position, normal, colour,
-// uv). In the Remaster each piece becomes four along a curve through the same points, so the turn is round.
-const void *look_ribbon(D3DPRIMITIVETYPE type, UINT *count, const void *data, UINT stride)
+const void *look_immediate(D3DPRIMITIVETYPE type, UINT *count, const void *data, UINT stride)
 {
+    // A turning book page covers its painted backdrop. Each pair spans the page from top to bottom.
+    if (type == D3DPT_TRIANGLESTRIP && *count == 58 && stride == 36 && remaster() && !textures_bound_hash(0)) {
+        const float (*p)[9] = data;
+        if (p[0][2] == 0 && p[1][2] == -625 && p[0][7] == 0 && p[1][7] == 1) {
+            static float page[60][9];
+            memcpy(page, data, sizeof page);
+            for (int i = 0; i < 60; i++) {
+                BYTE *ink = (BYTE *)&page[i][6];
+                float fold = expf(-0.42f * (i / 2)), edge = i >= 58 ? 1 : 0;
+                ink[0] *= 0.96f - 0.36f * fold - 0.55f * edge;
+                ink[1] *= 0.99f - 0.22f * fold - 0.24f * edge;
+                ink[2] *= 1.02f - 0.08f * fold;
+            }
+            return page;
+        }
+    }
     // The game draws white dust, then the same cards in black behind it (RGB zero, depth writes off).
     // With soft translucent puffs that late black layer otherwise paints a dark trail over the white one.
     static BYTE dust[4 * 32];
@@ -722,6 +737,8 @@ const void *look_ribbon(D3DPRIMITIVETYPE type, UINT *count, const void *data, UI
             return dust;
         }
     }
+    // The tornado's ribbons are half turns made of five straight pieces (strips of 36-byte vertices: position, normal, colour,
+    // uv). In the Remaster each piece becomes four along a curve through the same points, so the turn is round.
     enum { PAIRS = 6, CUT = 4 };
     static float out[((PAIRS - 1) * CUT + 1) * 2][9];
     if (type != D3DPT_TRIANGLESTRIP || *count != (PAIRS - 1) * 2 || stride != 36 || !remaster() || textures_bound_hash(0) != 0xb8b6b87b59c21d61ULL) return data;
@@ -864,7 +881,7 @@ int look_frame(IDirect3DDevice8 *dev)
     struct IDirect3DDevice9 *d = d3d9_device(dev);
     if (level) read_camera(), hd_frame_end(d);
     if (hd_loaded() && (scene != loaded_scene || !level)) hd_unload(), merge_reset(), loaded_scene = -1;
-    if (level && !suspended && !hd_loaded()) hd_story(d, opening());
+    if (level && !suspended && !hd_loaded()) hd_story(d, opening(), video_playing());
     if (level && !hd_loaded() && scene >= 0 && (scene != loaded_scene || hd_lost())) {
         loaded_scene = scene; // tried once per scene: scenes without data use the shared grade
         // Planet X's data is where it sits in the Taz hub

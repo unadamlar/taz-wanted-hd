@@ -23,7 +23,7 @@
 #define MAX_LEVELS 16
 
 struct tex_entry { IDirect3DTexture8 *tex; UINT64 hash; BYTE *bits; INT pitch; int updates, counted, cutscene; };
-struct rep_entry { UINT64 hash; IDirect3DTexture8 *rep, *own; int users, asked; }; // own: a loading screen's Remaster version; users: live game textures with this fingerprint
+struct rep_entry { UINT64 hash; IDirect3DTexture8 *rep, *own; int users, asked; }; // own: Remaster screen art; users: live game textures with this fingerprint
 // A name can point at part of a bigger image (splash screens are split into tiles).
 struct name_entry { UINT64 hash; char *path; UINT x, y, w, h, full_w, full_h; int casts; };
 
@@ -345,7 +345,7 @@ static int queue_file(UINT64 hash, const char *path, const struct name_entry *n,
     return 1;
 }
 
-// Returns how many files were queued. The newest is decoded first, so a loading screen's Remaster version goes last.
+// Returns how many files were queued. The newest is decoded first, so Remaster screen art goes last.
 static int queue_load(UINT64 hash, const struct name_entry *n)
 {
     char path[MAX_PATH];
@@ -357,7 +357,7 @@ static int queue_load(UINT64 hash, const struct name_entry *n)
         snprintf(path, sizeof path, REPLACE_DIR "\\%016llx.png", hash);
     }
     if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) queued = queue_file(hash, path, named, 0);
-    if (n && !strncmp(n->path, "splshscr", 8) && look_enabled()) {
+    if (n && look_enabled() && (!strncmp(n->path, "splshscr", 8) || !strncmp(n->path, "resTex", 6) || !strncmp(n->path, "gallery_", 8))) {
         snprintf(path, sizeof path, "taz-hd\\look\\screens\\%s", n->path);
         if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) queued += queue_file(hash, path, n, 1);
     }
@@ -887,7 +887,7 @@ static HRESULT WINAPI hook_DrawIndexedPrimitive(IDirect3DDevice8 *dev, D3DPRIMIT
 static HRESULT WINAPI hook_DrawPrimitiveUP(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE t, UINT count, CONST void *data, UINT stride)
 {
     const int api = 2, start = 0;
-    data = look_ribbon(t, &count, data, stride);
+    data = look_immediate(t, &count, data, stride);
     DRAW(WORLD(dev, 2, t, count, 0, 0, 0, data, stride, NULL, 0), real_DrawPrimitiveUP(dev, t, count, data, stride));
 }
 

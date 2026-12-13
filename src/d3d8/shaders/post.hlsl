@@ -179,6 +179,21 @@ float4 ps_opening(Quad i) : COLOR
     float2 t = TEXEL_SRC.xy * 7;
     float3 glow = (tex2D(SRC2, i.uv + t).rgb + tex2D(SRC2, i.uv - t).rgb
                  + tex2D(SRC2, i.uv + float2(t.x, -t.y)).rgb + tex2D(SRC2, i.uv - float2(t.x, -t.y)).rgb) * 0.25;
+    if (BLOOM.x > 0) { // Bink idents are 4:3. Carry their light into the margins without cropping the logo.
+        float aspect = TEXEL_SRC.y / TEXEL_SRC.x * 0.75;
+        float2 extent = 0.5 * min(1, float2(1 / aspect, aspect));
+        float2 pos = (i.uv - 0.5) / extent;
+        float margin = max(abs(pos.x), abs(pos.y)) - 1;
+        if (margin > 0) {
+            float3 light = 0;
+            float2 uv = 0.5 + clamp(pos, -1, 1) * extent * 0.68;
+            [unroll] for (int x = -2; x <= 2; x++)
+                [unroll] for (int y = -2; y <= 2; y++)
+                    light += tex2D(SRC2, uv + extent * float2(x, y) * 0.135).rgb;
+            return float4(light * (0.32 / 25) * exp2(-3.2 * margin), 1);
+        }
+        return float4(c + glow * (1 - c) * 0.46, 1);
+    }
     // Give neon some spill on black walls without whitening the ink around eyes.
     float colour = max(glow.r, max(glow.g, glow.b)) - min(glow.r, min(glow.g, glow.b));
     float spill = max(smoothstep(0, 0.16, max(c.r, max(c.g, c.b))), smoothstep(0.06, 0.4, colour));

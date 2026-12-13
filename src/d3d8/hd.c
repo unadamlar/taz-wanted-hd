@@ -868,7 +868,7 @@ void hd_redirect(hd_dev d)
     if (!preview) IDirect3DDevice9_SetViewport(d, &v); // a preview clears all of it: the bloom reaches past its part
     // Alpha starts at 1 and only character draws write it (hd_char_alpha): the bloom leaves them out.
     IDirect3DDevice9_SetRenderState(d, D3DRS_COLORWRITEENABLE, 8);
-    IDirect3DDevice9_Clear(d, 0, NULL, D3DCLEAR_TARGET, 0xff000000 | (scene_no == 0 ? clear_colour : 0), 1.0f, 0);
+    IDirect3DDevice9_Clear(d, 0, NULL, D3DCLEAR_TARGET, 0xff000000 | (moving_set(scene_no) ? clear_colour : 0), 1.0f, 0);
     IDirect3DDevice9_SetRenderState(d, D3DRS_COLORWRITEENABLE, 7);
     IDirect3DDevice9_SetViewport(d, &v);
     redirected = 1;
@@ -1348,7 +1348,8 @@ int hd_space_begin(hd_dev d, unsigned long long hash)
     float hold[4] = { 1, lv.exposure, lv.contrast * 1.26f, 0 };
     IDirect3DDevice9_SetPixelShaderConstantF(d, 28, hold, 1);
     IDirect3DDevice9_SetTexture(d, 0, (IDirect3DBaseTexture9 *)t);
-    sampler(d, 0, D3DTEXF_ANISOTROPIC, D3DTEXF_LINEAR, D3DTADDRESS_CLAMP);
+    // Tasmania tiles its star fields horizontally. Keep the addressing set by the game.
+    if (scene_no != TASMANIA_INTRO) sampler(d, 0, D3DTEXF_ANISOTROPIC, D3DTEXF_LINEAR, D3DTADDRESS_CLAMP);
     IDirect3DDevice9_SetPixelShader(d, p_space);
     return 1;
 }
@@ -1703,7 +1704,7 @@ static IDirect3DBaseTexture9 *world_material(hd_dev d, unsigned long long hash)
     }
     IDirect3DDevice9_SetPixelShaderConstantF(d, 16, e->c[0], e->n * 3);
     IDirect3DDevice9_SetPixelShaderConstantF(d, 22, e->w[0], e->n);
-    IDirect3DDevice9_SetPixelShader(d, e->n == 2 ? p_mat2 : scene_no == 0 ? p_set : p_mat);
+    IDirect3DDevice9_SetPixelShader(d, e->n == 2 ? p_mat2 : moving_set(scene_no) ? p_set : p_mat);
     return e->paint;
 }
 
@@ -1743,12 +1744,13 @@ IDirect3DBaseTexture9 *hd_world_quick(hd_dev d, const float *world, unsigned lon
         IDirect3DDevice9_SetVertexShaderConstantF(d, 10, world, 3);
     }
     IDirect3DDevice9_SetVertexDeclaration(d, d_world);
-    IDirect3DDevice9_SetVertexShader(d, scene_no == 0 ? v_set : v_world);
+    IDirect3DDevice9_SetVertexShader(d, moving_set(scene_no) ? v_set : v_world);
     IDirect3DBaseTexture9 *art = world_material(d, hash), *base = NULL;
-    if (scene_no == 0) {
+    if (moving_set(scene_no)) {
         // Painted skies receive neither cast shadows nor lighting from the foreground sets.
-        int sky = hash == 0x093ea1449ce33e1fULL, snow = hash == 0xcca84d6574779a09ULL, hills = hash == 0x26db8b2ab759b8e9ULL;
-        if (sky || snow || hills) {
+        int sky = scene_no == 0 && hash == 0x093ea1449ce33e1fULL, snow = scene_no == 0 && hash == 0xcca84d6574779a09ULL, hills = scene_no == 0 && hash == 0x26db8b2ab759b8e9ULL;
+        int horizon = scene_no != 0 && (hash == 0xf0ae897fa6b61241ULL || hash == 0xb534c1e1c4d2981bULL || hash == 0xfbc3dada849bb1a1ULL);
+        if (sky || snow || hills || horizon) {
             IDirect3DDevice9_SetPixelShader(d, p_backdrop);
             IDirect3DDevice9_SetPixelShaderConstantF(d, 26, ((float[4]){ snow, hills, eye[0] > 19000 ? 0.727f - view[1][2] : 0 }), 1);
         }
@@ -1984,7 +1986,7 @@ static int paused;
 void hd_set_paused(int on) { paused = on; }
 
 // Resolve the finished frame outside BeginScene, including any 2D layers the game composited.
-void hd_story(hd_dev d, int opening)
+void hd_story(hd_dev d, int opening, int video)
 {
     IDirect3DSurface9 *bb, *ds = NULL;
     if (broken || !make_shaders(d) || FAILED(IDirect3DDevice9_GetBackBuffer(d, 0, 0, D3DBACKBUFFER_TYPE_MONO, &bb))) return;
@@ -2001,19 +2003,21 @@ void hd_story(hd_dev d, int opening)
     hardware_vp(d);
     quad_states(d);
     sampler(d, 0, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
-    if (opening && !story_glow[1].s &&
+    int glow = opening || video;
+    if (glow && !story_glow[1].s &&
         (!make_target(d, &story_glow[0], story.w / 4, story.h / 4, desc.Format) ||
          !make_target(d, &story_glow[1], story.w / 8, story.h / 8, desc.Format))) {
         drop(&story_glow[0]), drop(&story_glow[1]);
-        opening = 0;
+        glow = 0;
     }
-    if (opening) {
+    if (glow) {
         sampler(d, 1, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
         fullscreen(d, &story_glow[0], p_highlights, story.t, NULL, 1.0f / story.w, 1.0f / story.h);
         fullscreen(d, &story_glow[1], p_up, story_glow[0].t, NULL, 2.0f / story_glow[0].w, 2.0f / story_glow[0].h);
     }
     struct target back = { NULL, bb, story.w, story.h };
-    fullscreen(d, &back, opening ? p_opening : p_story, story.t, opening ? story_glow[1].t : NULL, 1.0f / story.w, 1.0f / story.h);
+    IDirect3DDevice9_SetPixelShaderConstantF(d, 1, ((float[4]){ video }), 1);
+    fullscreen(d, &back, glow ? p_opening : p_story, story.t, glow ? story_glow[1].t : NULL, 1.0f / story.w, 1.0f / story.h);
     restore_state(d);
     IDirect3DDevice9_SetDepthStencilSurface(d, ds);
     if (ds) IDirect3DSurface9_Release(ds);

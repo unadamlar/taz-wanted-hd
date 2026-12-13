@@ -11,6 +11,23 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
 
 ## Where it stands
 
+- F11 coverage (2026-12-13). The Tasmania intro (34) and Zoo new-game story (35) have their own
+  lighting, shadows, surface detail and glow. Materials stay in each moving set's coordinates.
+  Tasmania uses seven space panels. Three use Planet X artwork under the intro's texture names.
+  The four others use the same procedural sky with star counts scaled to the texture area.
+  Build with `python3 tools/look/interludes.py <taz-hd>` after scenes 03, 08 and 30.
+- Run `python3 tools/look/screens.py <taz-hd>` with the HD textures installed to bake the book
+  backdrops, ten map posters, gallery, HUD icons, credits, language backdrop and multiplayer results.
+  The four loading screens still use `loadscreens.py`. Keep the whole `look/screens` directory with
+  the DLL. Live text, markers, page turns and video previews stay in game coordinates. The three
+  logo movies use highlights and ambient light in the margins, preserving their original framing.
+  The game lays two moving pages over the book art. The Remaster shades the fold and outside
+  edges of those pages with their own vertex colours.
+  Checked under Proton at 1920×1080 with F11 on both stories, the Safari map and Museum race
+  rules. Checked all three logo movies, menu and loading art. The gallery and results were
+  checked as assets. Installed into `play` and verified all 213 file hashes.
+  QA captures and install manifest are in `extracted/look/reports/screens-d40b/`.
+
 - Menu props (2026-12-13). `tools/look/frontend.py` builds the TV around the original animated screen.
   All seven TV frames include the blue control panel. The raised knobs follow its painted dials.
   The bezel and dials map to both triangles of the original face. ACME uses raised cream letters shaped by hand
@@ -43,7 +60,7 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
   frame between two fixed cameras, exposing the other sets. Remaster holds the previous
   picture for that frame, after the screenshot hook runs.
   Without the pack the opening keeps its lighter scenery and glow pass.
-  Other scenes without a lighting pack, including Tasmania (34), get a shared
+  Other scenes without a lighting pack get a shared
   contrast, saturation and detail pass over the finished frame. The four deep blue loading screens carry
   a gold “remastered” wordmark from `tools/look/remaster.svg`. Rebuild with `tools/look/loadscreens.py` and `rsvg-convert`.
 - Windows startup (2026-12-13). Booted a copy of the WinBoat Windows 10 disk directly in QEMU/KVM with

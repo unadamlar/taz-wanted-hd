@@ -123,11 +123,12 @@ def backdrop(rgb, planets, n, seed):
 
 def star_field(img, painted, n, scale, seed):
     rng = np.random.default_rng(seed)
-    for _ in range(5200):  # dust of faint stars, a few warm or blue
+    area = (n / 4096) ** 2
+    for _ in range(round(5200 * area)):  # dust of faint stars, a few warm or blue
         t = rng.random()
         tint = np.array((1.0, 0.82, 0.62) if t < 0.14 else (0.66, 0.8, 1.0) if t < 0.5 else (0.95, 0.95, 1.0), np.float32)
         stamp(img, rng.uniform(6, n - 6), rng.uniform(6, n - 6), rng.uniform(0.55, 1.0), tint * float(0.025 + 0.32 * rng.random() ** 5))
-    for _ in range(240):
+    for _ in range(round(240 * area)):
         tint = np.array(((1.0, 0.86, 0.7), (0.7, 0.84, 1.0), (1.0, 1.0, 1.0))[rng.integers(3)], np.float32)
         x, y, r = rng.uniform(10, n - 10), rng.uniform(10, n - 10), rng.uniform(1.0, 1.9)
         stamp(img, x, y, r, tint * float(rng.uniform(0.25, 0.8)))

@@ -34,6 +34,7 @@ struct vertex { float x, y, z, rhw; DWORD color; float u, v; };
 void draw_2d(IDirect3DDevice8 *dev, IDirect3DTexture8 *tex, const struct vertex *v, int triangles);
 void video_patch(void);
 void startup_patch(void);
+int video_playing(void);
 void video_frame(IDirect3DDevice8 *dev);
 void settings_save(const char *key, const char *value);
 void to_bgra(D3DFORMAT f, const BYTE *src, UINT n, BYTE *out);
@@ -90,7 +91,7 @@ void capture_draw(IDirect3DDevice8 *dev, IDirect3DVertexBuffer8 *vb, D3DPRIMITIV
 extern int capture_world_on;
 void look_install(void *draw);
 int look_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT start, UINT count);
-const void *look_ribbon(D3DPRIMITIVETYPE type, UINT *count, const void *data, UINT stride);
+const void *look_immediate(D3DPRIMITIVETYPE type, UINT *count, const void *data, UINT stride);
 int look_frame(IDirect3DDevice8 *dev);
 void look_vb_freed(IDirect3DVertexBuffer8 *vb);
 void look_after_draw(IDirect3DDevice8 *dev);

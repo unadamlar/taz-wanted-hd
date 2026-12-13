@@ -138,6 +138,8 @@ static void upload(IDirect3DDevice8 *dev, IDirect3DTexture8 **tex, UINT w, UINT 
     shown = *tex;
 }
 
+int video_playing(void) { return playing; }
+
 void video_frame(IDirect3DDevice8 *dev)
 {
     if (!playing) {

@@ -7,6 +7,9 @@ struct IDirect3DVertexBuffer9;
 struct IDirect3DIndexBuffer9;
 struct IDirect3DBaseTexture9;
 
+enum { TASMANIA_INTRO = 34, ZOO_START = 35 };
+static inline int moving_set(int scene) { return scene == 0 || scene == TASMANIA_INTRO || scene == ZOO_START; }
+
 int hd_load(hd_dev d, int scene);       // 0: no data for this scene
 void hd_unload(void);
 int hd_loaded(void);
@@ -26,7 +29,7 @@ int hd_post_done(void);
 void hd_camera_flash(const float *p, const float *radius, const float *axis);
 void hd_post(hd_dev d);                 // resolve, bloom, tone map to the back buffer
 int hd_scenery(hd_dev d, const float *world);
-void hd_story(hd_dev d, int opening);
+void hd_story(hd_dev d, int opening, int video);
 void hd_frame_end(hd_dev d);
 void hd_set_paused(int on);             // the level goes soft and dim behind the pause menu
 
