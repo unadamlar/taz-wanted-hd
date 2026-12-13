@@ -348,9 +348,15 @@ static void char_shadows(IDirect3DDevice8 *dev)
             for (int y = 0; y < 4; y++)
                 for (int x = 0; x < 4; x++)
                     e->m[88 + y][x] = inv[y][0] * e->m[92][x] + inv[y][1] * e->m[93][x] + inv[y][2] * e->m[94][x] + inv[y][3] * e->m[95][x];
-            float dd = 0;
-            for (int k = 0; k < 3; k++) dd += powf(e->m[88 + k][3] - eye[k], 2);
-            if (dd < best) best = dd, ctr[0] = e->m[88][3], ctr[1] = e->m[89][3], ctr[2] = e->m[90][3];
+            // The opening often positions the whole cast in the bones, leaving the model at the origin.
+            float dd = 0, pos[3];
+            for (int k = 0; k < 3; k++) {
+                const float *row = e->m[88 + k];
+                pos[k] = row[3];
+                if (loaded_scene == 0) pos[k] += row[0] * e->m[0][3] + row[1] * e->m[1][3] + row[2] * e->m[2][3];
+                dd += powf(pos[k] - eye[k], 2);
+            }
+            if (dd < best) best = dd, memcpy(ctr, pos, sizeof ctr);
         }
         DWORD old = 0;
         IDirect3DDevice8_GetVertexShader(dev, &old);
