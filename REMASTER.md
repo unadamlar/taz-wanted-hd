@@ -13,7 +13,8 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
 
 - Menu props (2026-12-13). `tools/look/frontend.py` builds the TV around the original animated screen.
   All seven TV frames include the blue control panel. The raised knobs follow its painted dials.
-  The brighter paint is local to the TV, gramophone and ACME box.
+  The bezel and dials map to both triangles of the original face. ACME uses raised cream letters
+  instead of the dark decal. The scalloped brass horn has its own tint and painted highlights.
   The ACME case and handle, gramophone cabinet and brass horn each follow their own captured transform.
   The needle, record and winding crank still use the game's models. Export the dressed frontend with
   `tools/look/export.py -- --level frontend` and ship scene01 with the matching DLL. The DLL reshapes

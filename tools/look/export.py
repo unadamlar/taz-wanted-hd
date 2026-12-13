@@ -1751,11 +1751,13 @@ def bevel_prop(triangles, width):
 
 if args.level == "frontend":
     import frontend
-    menu_tint = (1.65, 1.65, 1.65)
-    MATS["menu_paint"] = (*MATS["prop"][:5], menu_tint, *MATS["prop"][6:])
-    paint = MAT_ID["menu_paint"] = len(MAT_ID)
-    tv = frontend.model(frontend.television, paint, None)
-    place.append((add_proto("television", *tv), None))
+    def menu_model(build, brightness):
+        name = build.__name__
+        MATS[name] = (*MATS["prop"][:5], (brightness,) * 3, *MATS["prop"][6:])
+        MAT_ID[name] = len(MAT_ID)
+        return add_proto(name, *frontend.model(build, MAT_ID[name]))
+
+    place.append((menu_model(frontend.television, 1.95), None))
     # Keep the animated glass, turntable, needle and crank. Group other pieces by their own moving pivots.
     parts = {"plungerboxacme": frontend.acme, "plungerchrome": frontend.handle,
              "grambox": frontend.cabinet, "gramhorn": frontend.horn}
@@ -1763,8 +1765,7 @@ if args.level == "frontend":
     draws = solid.capture(captures, anchors, anchors)
     pivots = {w: anchors[h] for h, w, *_ in draws if h in anchors}
     for build in parts.values():
-        label = solid_mat("frontend/textures/plungerboxacme", menu_tint) if build == frontend.acme else None
-        pi = add_proto(build.__name__, *frontend.model(build, paint, label))
+        pi = menu_model(build, 3.8 if build == frontend.horn else 2.2)
         for h, w, kind, count, v in draws:
             if pivots.get(w) != build:
                 continue
