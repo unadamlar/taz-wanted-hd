@@ -1005,12 +1005,10 @@ def hang_moss(colour, xs, depth, rng):
 
 
 def hedge(faces):
-    """Cover the entrance walls with rounded foliage. Shared edges with the snowfield carry one continuous lip."""
+    """Cover the entrance walls with overlapping sprays of leaves. Shared edges with the snowfield carry one continuous lip."""
     rng = np.random.default_rng(128)
     tops, walls, parts = set(), set(), []
     up = np.array([0., 1., 0.])
-    angle = np.linspace(0, 2 * np.pi, 9)
-    ring = np.c_[np.sin(angle), np.zeros_like(angle), np.cos(angle)]
     for p, uv, label in faces:
         wall = "snowentrance" in label
         for a, b in zip(p, np.roll(p, 1, axis=0)):
@@ -1018,21 +1016,48 @@ def hedge(faces):
                 (walls if wall else tops).add(tuple(sorted((tuple(a.round(1)), tuple(b.round(1))))))
         if not wall:
             continue
-        # The lower skirt and the strip under the overhang stay in shade.
+        # Blender's Y/Z swap reverses the winding of the wall.
         a, b, c = p
-        area = np.linalg.norm(np.cross(b - a, c - a)) / 2
-        for weights in rng.dirichlet((1, 1, 1), int(area / 640)):
-            v = weights @ np.array(uv)[:, 1]
-            if v > 0.77:
-                continue
-            centre = weights @ p
-            r = rng.uniform(22, 36)
-            tint = np.array([0.19, 0.54, 0.30]) * rng.uniform(0.82, 1.16)
-            tint *= np.interp(v, [0, 0.34, 0.56, 0.77], [0.60, 1, 1, 0.56])
-            profile = [(0, -0.75), (0.85, -0.42), (1, 0), (0.79, 0.48), (0, 0.82)]
-            grid = np.array([centre + r * (w * ring + h * up) for w, h in profile])
-            q, n, col = _sheet(grid[:, ::-1], tint, wrap=True)
-            parts.append((q, n, col * (0.88 + 0.12 * n[:, 1:2])))
+        normal = np.cross(c - a, b - a)
+        area = np.linalg.norm(normal) / 2
+        if area < 250:
+            continue
+        normal /= 2 * area
+        along = np.cross(up, normal)
+        along /= np.linalg.norm(along)
+        rise = np.cross(normal, along)
+        # Spread the shoots evenly so the dark wall doesn't show through in stripes.
+        i = np.arange(int(area / 250))
+        u = np.sqrt((i + 0.5) / len(i))
+        t = (i * 0.618034 + rng.random()) % 1
+        weights = np.c_[1 - u, u * t, u * (1 - t)]
+        v = weights @ np.array(uv)[:, 1]
+        roots = weights[v < 0.71] @ p
+        shade = np.interp(v[v < 0.71], [0, 0.29, 0.52, 0.71], [0.67, 1, 1, 0.68])[:, None]
+        size = (len(roots), 1)
+        tilt = rng.uniform(-0.88, 0.88, size)
+        roots += rng.uniform(0, 12, size) * normal
+        for angle in (-2.03, 0, 2.03):
+            t = tilt + angle
+            axis = np.cos(t) * rise + np.sin(t) * along
+            side = np.cos(t) * along - np.sin(t) * rise
+            length = rng.uniform(22, 36, size)
+            tip = roots + length * axis + rng.uniform(7, 18, size) * normal
+            mid = (roots + tip) / 2 + 5 * normal
+            wing = length * 0.30 * side
+            shoulder = (mid + tip) / 2
+            base = (roots + mid) / 2
+            outline = [roots, base + 0.61 * wing, mid + wing, shoulder + 0.85 * wing,
+                       tip, shoulder - 0.85 * wing, mid - wing, base - 0.61 * wing]
+            green = np.array([0.34, 0.61, 0.36]) * shade * rng.uniform(0.83, 1.14, size)
+            ridge = mid + 3 * normal
+            for i, (l, r) in enumerate(zip(outline, outline[1:] + outline[:1])):
+                q = np.stack([l, r, ridge], axis=1)
+                n = np.cross(l - ridge, r - ridge)
+                n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-8)
+                tint = green * (0.84 if i < 4 else 1) * (1.16 - 0.09 * abs(i - 3.5))
+                col = np.stack([tint, tint, green * 1.11], axis=1)
+                parts.append((q.reshape(-1, 3), np.repeat(n, 3, 0), col.reshape(-1, 3)))
     for edge in sorted(walls & tops):
         a, b = np.array(edge)
         length = np.linalg.norm(b - a)

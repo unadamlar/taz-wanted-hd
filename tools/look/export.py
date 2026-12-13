@@ -2797,7 +2797,7 @@ if not LEVEL.get("game_sky"):  # otherwise the game's own painted backdrop stays
     if not LEVEL.get("night_sky", True):
         sky = bake.fill_ceiling(sky)
     if args.level == "aqua":
-        sky = bake.island_shore(sky)
+        sky = bake.island_shore(sky, kit.srgb(LEVEL["sea_horizon"]))
     if "sea" in LEVEL:  # the sea painted under the horizon, seen past the level's edge
         sky = bake.sea_below(sky, kit.srgb(LEVEL["sea"]), kit.srgb(LEVEL["sea_horizon"]) if "sea_horizon" in LEVEL else None)
     sky_scale = max(1.0, float(np.quantile(sky, 0.9999)))

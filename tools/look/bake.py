@@ -228,21 +228,54 @@ def cube_faces(sky, size=1024):
     return out
 
 
-def island_shore(sky):
-    """Break up the triangular dunes and mirror their low green ridges in the painted water."""
+def island_shore(sky, horizon):
+    """Replace the Water Park's painted pyramids and their upside-down copies together."""
     mid, width = sky.shape[0] // 2, sky.shape[1]
-    y = np.arange(-190, 110)[:, None]
+    y = np.arange(180)[:, None]
     x = np.arange(width)[None] * (2 * np.pi / width)
-    band = sky[mid - 190:mid + 110]
-    sand = (band[..., 0] > 0.26) & (band[..., 2] < 0.13) & (y < -5)
-    height = np.maximum(0, np.where(sand, -y, 0).max(0))
-    swell = 0.76 + 0.17 * np.sin(45 * x) + 0.12 * np.cos(82 * x) + 0.05 * np.sin(167 * x)
-    crest = height * swell
-    crest += (0.5 + 0.5 * np.sin(470 * x)) * np.minimum(6, crest * 0.1)
-    # Keep a bright beach between the foliage and the surf.
-    distance = np.where(y < 0, -y, 2.45 * y + 5 * np.sin(y * 2 + x * 40))
-    green = np.clip((crest - distance) / 2, 0, 1) * np.clip((distance - 8) / 8, 0, 1)
-    colour = np.where((distance > crest * 0.68)[..., None], [0.12, 0.46, 0.26], [0.06, 0.31, 0.22])
-    colour *= (0.94 + 0.1 * np.cos(92 * x) + 0.04 * np.sin(292 * x))[..., None]
-    band += (colour - band) * (green * np.where(y < 0, 1, 0.64))[..., None]
+    land = sky[mid - 180:mid][::-1]
+    # The clouds sit above the islands. Continue the sky gradient through the yellow peaks.
+    clear = np.zeros_like(land)
+    clear[..., 1] = np.minimum(0.57, 0.73 - 0.0017 * y)
+    clear[..., 2] = 0.99
+    # Carry the clouds down behind peaks that used to cut into their lower edge.
+    peaks = (land[..., 0] > 0.2) & (land[..., 2] < 0.75)
+    top = np.where(peaks, y, 0).max(0)
+    above = land[np.minimum(top + 6, len(land) - 1), np.arange(width)]
+    backdrop = np.where(y[..., None] <= top[None, :, None] + 3, above, land)
+    # Reconstruct the sun rings hidden by the old dunes from their unobstructed right half.
+    radius = np.hypot((np.arange(width) - 102 + width // 2) % width - width // 2, y - 63)
+    rings = land[63, 102:422].copy()
+    original = land.copy()
+    land[:] = clear + (backdrop - clear) * np.clip((y - 81) / 10, 0, 1)[..., None]
+    sun = rings[np.minimum(radius.round().astype(int), 319)]
+    sun += (original - sun) * np.clip((y - 82) / 20, 0, 1)[..., None]
+    land += (sun - land) * np.clip((331 - radius) / 21, 0, 1)[..., None]
+    water = sky[mid:mid + 100]
+    sky[mid:] = horizon
+    rng = np.random.default_rng(42)
+    ridge = np.zeros_like(x)
+    for i in range(10):
+        centre = (i + rng.uniform(-0.2, 0.2)) * np.pi / 5
+        span = rng.uniform(0.09, 0.24)
+        height = rng.uniform(42, 105)
+        for offset, radius, lift in ((0, 0.85, 1), (-0.56, 0.63, rng.uniform(0.34, 0.87)), (0.79, 0.54, rng.uniform(0.24, 0.62))):
+            d = (x - centre - span * offset + np.pi) % (2 * np.pi) - np.pi
+            ridge = np.maximum(ridge, height * lift * np.maximum(0, 1 - (d / (span * radius)) ** 2) ** 1.65)
+    ridge *= 1 + 0.10 * np.sin(64 * x) + 0.05 * np.cos(161 * x)
+    leaves = np.abs(np.sin(286 * x + 0.75 * np.sin(102 * x)))
+    canopy = ridge + np.minimum(ridge, 3.5 + 2 * np.cos(135 * x)) * leaves
+    beach = np.minimum(10, ridge * 0.35)
+    colour = np.where((y < beach)[..., None], [0.98, 0.77, 0.38],
+                      np.where((y > 0.53 * ridge + 6 * np.sin(71 * x))[..., None],
+                               [0.21, 0.58, 0.47], [0.08, 0.41, 0.37]))
+    colour *= (0.97 + 0.07 * np.sin(93 * x) + 0.04 * np.sin(228 * x))[..., None]
+    alpha = np.clip((canopy - y) / 2, 0, 1)
+    land += (colour - land) * alpha[..., None]
+    # Compress and ripple the reflection, fading it into the water before the painted sea ends.
+    depth = y[:len(water)]
+    sample = np.maximum(0, 1.54 * depth + 3 * np.sin(2.4 * depth + 32 * x)).astype(int)
+    ix = np.arange(width)
+    ripple = alpha[sample, ix] * 0.55 * np.clip(1 - depth / 73, 0, 1)
+    water += (land[sample, ix] - water) * ripple[..., None]
     return sky
