@@ -156,6 +156,8 @@ static HRESULT WINAPI hook_CreateDevice(IDirect3D8 *d3d, UINT adapter, D3DDEVTYP
         patch((void **)&(*dev)->lpVtbl->Present, hook_Present, (void **)&real_Present);
         if (!settings.passthrough) textures_install(*dev), display_install(*dev), smooth_install(*dev), merge_install(*dev);
     }
+    // D3D9 can leave a masked x87 divide-by-zero pending. Babel unmasks it at 0x56d3d4.
+    __asm__ volatile ("fnclex");
     return hr;
 }
 

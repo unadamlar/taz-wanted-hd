@@ -74,7 +74,8 @@ void capture_scene(void)
     int scene, ok = fscanf(f, "%d %7s", &scene, word) >= 1 && scene >= 0 && scene < 0x25;
     fclose(f);
     int boot = !strcmp(word, "boot"); // from the menus, into save slot One
-    if (boot && SCENE == 0) return; // too early: the scene change crashes during the logos
+    // Scene 1 starts before the menu exists. Its teardown reads menu+0x44 at 0x554425.
+    if (boot && (SCENE == 0 || (SCENE == 1 && !*(void **)0x739b48))) return;
     if (!boot && SCENE < 2) ok = 0;
     if (ok && SCENE >= 2 && !(played && (GAME_STATE == 1 || GAME_STATE == 3 || GAME_STATE == 8))) {
         if (!waiting) waiting = GetTickCount(), log_line("capture: scene %d waits for this level to be in play (state %d)", scene, GAME_STATE);

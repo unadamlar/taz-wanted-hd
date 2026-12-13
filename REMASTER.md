@@ -15,6 +15,19 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
   (`final-B-pass2-vs-pass3.jpg`, `final-A-pass2-vs-pass3.jpg`, `final-C-strip.jpg`). The user likes the direction.
 - In game (`src/d3d8/look.c`, `hd.c`, off unless `tests=1` and `look=N`): `look=0` is off and any other value is the
   Remaster look. Live: a `taz-hd\look` file holding N. F11 cycles Remaster, HD and Original 2002.
+- Windows startup (2026-12-13). Booted a copy of the WinBoat Windows 10 disk directly in QEMU/KVM with
+  an RTX 4060 Laptop GPU passed through, driver 595.79 and a virtual display. Retail D3D8 started.
+  With the mod, D3D9 device creation left an x87 divide-by-zero pending. The game enabled the exception
+  and the next vertex buffer creation crashed in the NVIDIA driver, even in passthrough mode.
+  Clearing the pending flags on return from device creation passed three launches, passthrough and AA off.
+  At 1280×800 with 4× MSAA the Zoo hub ran at 6.2–6.3 fps on Windows D3D9. With the fixed build and
+  DXVK 2.6.2 x32 d3d9.dll beside taz.exe, Remaster ran at 60.6–60.8 fps in the Zoo hub, 61.3–61.8 in
+  Looney Lagoon and 60.7–62.1 in City Hub (three 300-frame samples each after loading, vsync on).
+  Repeated the Zoo test after a network disk interruption. All 12 quickloads in the complete runs
+  worked, as did pause, F11, AA off/on and exiting to Windows. The virtual display offered only
+  1280×800. Forced 1024×768 and 1280×720 resets kept the old size. DXVK warned about dithering.
+  These results exclude loading stalls and remote display latency. Logs and screenshots are in
+  `extracted/look/reports/leb-windows/playtest/`.
 - Windows 10 in WinBoat (2026-12-11): the RDP adapter requires borderless presentation and a separate
   R32F shadow target. The full installer enables Large Address Aware on the retail executable. Continue
   from slot one reached Yosemite Zoo, and quicksave, quickload, City Hub and a live display reset worked.
