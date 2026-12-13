@@ -10,6 +10,7 @@
 #include <string.h>
 #include "proxy.h"
 #include "hd.h"
+#include "game.h"
 
 #define WORLD_FVF 0x152 // position, normal, colour, one uv
 #define STRIDE 36
@@ -146,6 +147,26 @@ static int known_vb(IDirect3DVertexBuffer8 *vb)
     return 0;
 }
 
+// The cliff above the gramophone folds back on itself. Move shared corners together and
+// wrap the unstriped end of the paint around the bend on all four rock textures.
+static void menu_cliff(BYTE *vertices, UINT count, UINT64 hash)
+{
+    if (hash != 0xbe22aaac2a772381ULL && hash != 0x2929102fa3834d9fULL &&
+        hash != 0x087d62497a196afdULL && hash != 0x2baf908107ad5215ULL) return;
+    for (UINT i = 0; i < count; i++, vertices += STRIDE) {
+        float *v = (float *)vertices;
+        if (v[0] < -2100 || v[0] > -1650 || v[2] < 400) continue;
+        int x = (int)v[0];
+        if (x == -1883) v[0] = -1960, v[1] = 687, v[2] = 1100;
+        if (x == -1869) v[0] = -1950, v[1] = 411, v[2] = 1000;
+        if (x == -1862) v[0] = -1864, v[1] = 578, v[2] = 780;
+        if (x == -1854) v[0] = -1864, v[1] = 336, v[2] = 728;
+        if (x == -1743) v[0] = -1744, v[1] = 506, v[2] = 535;
+        if (v[7] == 0.5f) vertices[25] = 58, vertices[26] = 61; // both sides of the crease
+        v[7] = 1 - 0.16f * v[7];
+    }
+}
+
 // Copies the draw's vertices and writes its triangles as a list, keeping each triangle's winding.
 static int add_piece(UINT slot, IDirect3DVertexBuffer8 *vb, IDirect3DBaseTexture8 *tex, UINT64 hash, UINT type, UINT start, UINT count, UINT rs)
 {
@@ -165,6 +186,7 @@ static int add_piece(UINT slot, IDirect3DVertexBuffer8 *vb, IDirect3DBaseTexture
         idx = grown, room_i = room;
     }
     memcpy(verts + nverts * STRIDE, src, nv * STRIDE);
+    if (settings.exe_known && SCENE == 1) menu_cliff(verts + nverts * STRIDE, nv, hash);
     IDirect3DVertexBuffer8_Unlock(vb);
     struct piece *p = &pieces[npieces];
     *p = (struct piece){ vb, tex, start, count, type, nidx, 0, rs, 0, 0 };

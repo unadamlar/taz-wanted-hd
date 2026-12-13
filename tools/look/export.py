@@ -1749,6 +1749,27 @@ def bevel_prop(triangles, width):
     return p, n, u
 
 
+if args.level == "frontend":
+    import frontend
+    tv = frontend.model(frontend.television, MAT_ID["prop"], None)
+    place.append((add_proto("television", *tv), None))
+    # Keep the animated glass, turntable, needle and crank. Group other pieces by their own moving pivots.
+    parts = {"plungerboxacme": frontend.acme, "plungerchrome": frontend.handle,
+             "grambox": frontend.cabinet, "gramhorn": frontend.horn}
+    anchors = {tex_hash[l]: parts[l.rsplit("/", 1)[1]] for l in tex_hash if l.rsplit("/", 1)[1] in parts}
+    draws = solid.capture(captures, anchors, anchors)
+    pivots = {w: anchors[h] for h, w, *_ in draws if h in anchors}
+    for build in parts.values():
+        label = solid_mat("frontend/textures/plungerboxacme") if build == frontend.acme else None
+        pi = add_proto(build.__name__, *frontend.model(build, MAT_ID["prop"], label))
+        for h, w, kind, count, v in draws:
+            if pivots.get(w) != build:
+                continue
+            if build == frontend.cabinet and h not in (tex_hash["frontend/textures/gramtop"], tex_hash["frontend/extras/grambox"]):
+                continue
+            solids[solid.key_of(v), h] = pi
+
+
 if "booth_floor" in LEVEL:
     # The first two thresholds are solid black, without a texture to relight.
     lo, hi = LEVEL["booth_floor"]

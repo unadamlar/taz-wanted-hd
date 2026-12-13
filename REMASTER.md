@@ -11,6 +11,12 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
 
 ## Where it stands
 
+- Menu props (2026-12-13). `tools/look/frontend.py` builds the TV around the original animated screen.
+  The ACME case and handle, gramophone cabinet and brass horn each follow their own captured transform.
+  The needle, record and winding crank still use the game's models. Export the dressed frontend with
+  `tools/look/export.py -- --level frontend` and ship scene01 with the matching DLL. The DLL reshapes
+  the corner above the horn in the Remaster copy of the cliff so the rock textures keep their grain.
+
 - Main menu (2026-12-13). The game controls the camera throughout scene 1, so Audio Options shows the
   gramophone and Start Game shows all three slots. Menu text defaults to 1x and keeps saved choices.
   The island now has one continuous grass edge along the bank. The orange teeth are blended out and the

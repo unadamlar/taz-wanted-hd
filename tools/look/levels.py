@@ -960,7 +960,7 @@ LEVELS["contruct"]["card_models"] = (("contruct/textures/fencesteel*", "pickets"
 _F = lambda rules: [(p.replace("tazhub/", "frontend/", 1), r) for p, r in rules]
 LEVELS["frontend"].update(tiles=TAZHUB_TILES, detail=_F(TAZHUB_DETAIL) + [("frontend/textures/pestfront01", "d_cliff")], materials=tuple(TAZHUB_TILES) + LEVELS["frontend"]["materials"],
                           card_models=(("frontend/textures/fgre", "flower"), ("frontend/textures/safarifruitree12", "leaf")),
-                          rebuilt=("frontend/textures/pestfront02",), bank="frontend/textures/pestfront01", treehouse_floor=2150)
+                          rebuilt=tuple("frontend/textures/" + n for n in ("pestfront02", "tv02", "tv02a", "tv03", "tv04")), bank="frontend/textures/pestfront01", treehouse_floor=2150)
 LEVELS["frontend"]["rules"] = LEVELS["frontend"]["rules"][:1] + [("frontend/textures/tazfern0[2346]*", "lawn")] + LEVELS["frontend"]["rules"][1:]
 
 # The title island's two trees (user, 2026-11-28: "the trees look weird", grass on top): their layered canopies had been ruled lawn and
