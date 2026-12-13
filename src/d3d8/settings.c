@@ -246,8 +246,13 @@ int settings_remaster_chosen(void) { return chosen == REMASTER && look_enabled()
 void settings_frame(void)
 {
     static int shown = HD, hd_textures, smooth, hd_models, taz_style, draw;
-    int can = look_remaster_available(), now = chosen == REMASTER && !can ? HD : chosen, pressed = key_pressed(VK_F11);
-    if (pressed) chosen = now = now == REMASTER ? HD : now == HD ? ORIGINAL : can ? REMASTER : HD;
+    int can = look_remaster_available(), pressed = key_pressed(VK_F11);
+    if (pressed) {
+        if (chosen == ORIGINAL) chosen = REMASTER;
+        else if (chosen == REMASTER && can) chosen = HD;
+        else chosen = ORIGINAL;
+    }
+    int now = chosen == REMASTER && !can ? HD : chosen;
     if (now != shown) {
         if (now == ORIGINAL) {
             hd_textures = settings.hd_textures, smooth = settings.smooth, hd_models = settings.hd_models, taz_style = settings.taz_style, draw = settings.draw;

@@ -84,7 +84,7 @@ void look_install(void *dp)
     }
     char v[8];
     int full = GetFileAttributesA("taz-hd\\look\\scene01\\scene.bin") != INVALID_FILE_ATTRIBUTES;
-    settings_get("look", full && !settings.tests ? "4" : "0", v, sizeof v);
+    settings_get("look", full ? "4" : "0", v, sizeof v);
     level = atoi(v) ? 4 : 0;
 }
 

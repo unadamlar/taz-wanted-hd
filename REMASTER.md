@@ -13,8 +13,9 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
 
 - Blender look test, zoo hub, three art passes: `extracted/look/pass3/` is the current best
   (`final-B-pass2-vs-pass3.jpg`, `final-A-pass2-vs-pass3.jpg`, `final-C-strip.jpg`). The user likes the direction.
-- In game (`src/d3d8/look.c`, `hd.c`, off unless `tests=1` and `look=N`): `look=0` is off and any other value is the
-  Remaster look. Live: a `taz-hd\look` file holding N. F11 cycles Remaster, HD and Original 2002.
+- Remaster defaults on when the frontend scene pack is installed. `look=0` disables it.
+  With `tests=1`, a `taz-hd\look` file changes it live. F11 cycles Remaster, HD and Original 2002.
+  In a scene without Remaster data, switching back from Original shows HD until Remaster is available.
 - Windows startup (2026-12-13). Booted a copy of the WinBoat Windows 10 disk directly in QEMU/KVM with
   an RTX 4060 Laptop GPU passed through, driver 595.79 and a virtual display. Retail D3D8 started.
   With the mod, D3D9 device creation left an x87 divide-by-zero pending. The game enabled the exception
