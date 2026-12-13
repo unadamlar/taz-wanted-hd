@@ -1,4 +1,4 @@
-// Look level 4 (tests=1 and look=4, or a taz-hd\look file holding 4 or 0): sorts the game's draws for hd.c, which
+// Look level 4 (on by default with the full scene pack): sorts the game's draws for hd.c, which
 // renders the level's look data on the Direct3D 9 device. A taz-hd\measure file (N) logs the next N frames' timing.
 #include <math.h>
 #include <stdio.h>
@@ -83,8 +83,9 @@ void look_install(void *dp)
             redirect_call((BYTE *)spawn_calls[i], (void *)0x55c430, book_particle_spawn);
     }
     char v[8];
-    settings_get("look", "0", v, sizeof v);
-    level = settings.tests && atoi(v) ? 4 : 0;
+    int full = GetFileAttributesA("taz-hd\\look\\scene01\\scene.bin") != INVALID_FILE_ATTRIBUTES;
+    settings_get("look", full && !settings.tests ? "4" : "0", v, sizeof v);
+    level = atoi(v) ? 4 : 0;
 }
 
 // The CPU's cycle counter: under Wine QueryPerformanceCounter is a system call, and two per draw were a fifth of the frame.

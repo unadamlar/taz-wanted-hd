@@ -90,6 +90,11 @@ raising its virtual address space limit from 2 GB to 4 GB on 64-bit Windows. In 
 Microsoft Basic Render Driver, Remaster used about 2.9 GiB of virtual address space in Yosemite Zoo.
 To remove the mod and restore the original flag, run the installer again and click Uninstall.
 
+The full Windows build enables Remaster automatically and includes [DXVK](https://github.com/doitsujin/dxvk) for Vulkan graphics.
+Leave an existing d3d9.dll beside taz.exe only if you want to use it instead. Wine and Proton
+use their own renderer by default. To disable bundled DXVK, set `dxvk=0` under [taz-hd] in
+taz-hd.ini. Set `look=0` for HD without Remaster. The Windows installer keeps your INI on uninstall.
+
 For a manual install, extract the ZIP and copy `d3d8.dll` and the `taz-hd` folder next to
 `taz.exe`. Copying files leaves the executable's address space limit as it was. Use the full
 Windows installer if your retail copy still has the 2 GB limit.
@@ -179,6 +184,8 @@ blender -b extracted/meshes/taz.blend -P tools/hands.py -- extracted/meshes/taz-
 blender -b extracted/meshes/taz-hands.blend -P tools/normals.py -- extracted/meshes/taz-final.blend
 blender -b extracted/meshes/taz-final.blend -P tools/springs.py -- extracted/meshes/taz-springs.blend
 blender -b extracted/meshes/taz-springs.blend -P tools/meshpack.py -- extracted/meshes/out
+# Full Windows build with reviewed assets and the extracted DXVK 2.6.2 release (x32/d3d9.dll and LICENSE)
+# tools/package.sh 0.3-full /path/to/taz-hd /path/to/dxvk-2.6.2
 tools/package.sh 0.3                                         # dist/taz-wanted-hd-0.3.zip and -setup.exe
 ```
 

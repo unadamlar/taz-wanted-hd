@@ -2,7 +2,7 @@
 #include <windows.h>
 #include <d3d8.h>
 
-IDirect3D8 *d3d8to9_create(void);
+IDirect3D8 *d3d8to9_create(int in_game);
 struct IDirect3DDevice9 *d3d9_device(IDirect3DDevice8 *dev); // the real device under d3d8to9
 struct IDirect3DVertexBuffer9 *d3d9_vb(IDirect3DVertexBuffer8 *vb);
 struct IDirect3DIndexBuffer9 *d3d9_ib(IDirect3DIndexBuffer8 *ib);

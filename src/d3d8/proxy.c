@@ -186,7 +186,7 @@ __declspec(dllexport) IDirect3D8 *WINAPI Direct3DCreate8(UINT sdk)
 {
     static int checked;
     if (!checked++ && in_game && !settings.passthrough) check_version();
-    IDirect3D8 *d3d = d3d8to9_create();
+    IDirect3D8 *d3d = d3d8to9_create(in_game);
     log_line("Direct3DCreate8(%u) -> %p (on Direct3D 9)", sdk, d3d);
     if (d3d && in_game && !real_CreateDevice)
         patch((void **)&d3d->lpVtbl->CreateDevice, hook_CreateDevice, (void **)&real_CreateDevice);

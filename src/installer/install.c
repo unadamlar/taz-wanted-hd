@@ -326,7 +326,7 @@ static DWORD fail(WCHAR *msg, const WCHAR *what, DWORD err, const WCHAR *path)
 {
     WCHAR sys[512] = L"";
     if (err == ERROR_SHARING_VIOLATION || err == ERROR_LOCK_VIOLATION || err == ERROR_USER_MAPPED_FILE) what = CLOSE_GAME;
-    else if (err == ERROR_DISK_FULL || err == ERROR_HANDLE_DISK_FULL) what = L"The disk is full. The HD mod needs about 700 MB of free space.";
+    else if (err == ERROR_DISK_FULL || err == ERROR_HANDLE_DISK_FULL) what = L"The disk is full. Free up space and run the installer again.";
     else if (err) FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, err, 0, sys, 512, NULL);
     if (path && !wcsncmp(path, L"\\\\?\\", 4)) path += 4;
     _snwprintf(msg, 3 * PATH, L"%ls%ls%ls%ls%ls", what, sys[0] ? L"\n\n" : L"", sys, path ? L"\n\n" : L"", path ? path : L"");
@@ -556,8 +556,6 @@ static DWORD do_uninstall(const WCHAR *dir, WCHAR *msg)
     }
     join(a, d, L"taz-hd");
     if ((res = delete_tree(a, msg))) return res;
-    join(a, d, L"taz-hd.ini");
-    DeleteFileW(a);
     join(a, d, L"taz-hd.log");
     DeleteFileW(a);
     if (wine) {
@@ -666,8 +664,8 @@ static void start_task(int op, int i)
         if (op == OP_INSTALL && !games[i].retail && MessageBoxW(wnd, L"This taz.exe is a different version from the 2002 PC release "
                 L"the mod was made for. HD textures should still work, but other parts of the mod may not.\n\nInstall anyway?",
                 L"Different game version", MB_YESNO | MB_ICONWARNING) != IDYES) return;
-        if (op == OP_UNINSTALL && MessageBoxW(wnd, L"Remove the HD mod from this folder?\n\nThis deletes d3d8.dll, the taz-hd folder "
-                L"(including HD screenshots in it) and the mod's settings. The game itself and your saved games stay.",
+        if (op == OP_UNINSTALL && MessageBoxW(wnd, L"Remove the HD mod from this folder?\n\nThis deletes d3d8.dll and the taz-hd folder "
+                L"(including HD screenshots in it). The game, saved games and taz-hd.ini stay.",
                 L"Uninstall", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
     }
     task.op = op;

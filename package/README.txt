@@ -30,6 +30,11 @@ This raises the game's virtual address space limit from 2 GB to 4 GB on 64-bit W
 In a Windows VM using Microsoft Basic Render Driver, Remaster used about 2.9 GiB of virtual
 address space in Yosemite Zoo. Uninstalling with the installer restores the original flag.
 
+The full Windows build enables Remaster automatically and includes DXVK for Vulkan graphics.
+Leave an existing d3d9.dll beside taz.exe only if you want to use it instead. Wine and Proton
+use their own renderer by default. To disable bundled DXVK, set dxvk=0 under [taz-hd] in
+taz-hd.ini. Set look=0 for HD without Remaster. The Windows installer keeps your INI on uninstall.
+
 Copying these files by hand leaves the executable's address space limit as it was. Use the
 full Windows installer if your retail copy still has the 2 GB limit.
 1. Copy d3d8.dll and the taz-hd folder into the game folder, next to taz.exe.
