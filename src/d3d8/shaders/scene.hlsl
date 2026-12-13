@@ -72,7 +72,11 @@ float4 clip_of(float3 w)
     return float4(dot(VP[0], q), dot(VP[1], q), dot(VP[2], q), dot(VP[3], q));
 }
 
+#ifdef MOVING_SET
+float4 BACKDROP_SCALE : register(c16);
+#else
 float4 WATERLINE : register(c16);
+#endif
 
 V2P vs_world(WorldIn i)
 {
@@ -91,6 +95,9 @@ V2P vs_world(WorldIn i)
 #endif
     o.n = float3(dot(WORLD[0].xyz, i.n), dot(WORLD[1].xyz, i.n), dot(WORLD[2].xyz, i.n));
     o.p = clip_of(w);
+#ifdef MOVING_SET
+    o.p.xy *= BACKDROP_SCALE.xy;
+#endif
     o.wp = float4(w, o.p.w);
     o.uv = i.uv;
     // The game's baked shade is lilac 109/100/127 on lit grey 127: real shadows replace it.
@@ -324,6 +331,33 @@ float3 held_by(float3 c, float exposure, float contrast) { return unfilm(c, cont
 
 float3 held(float3 c) { return held_by(c, HOLD.y, HOLD.z); }
 
+float cloud(float2 q)
+{
+    float d = min(length(q * float2(0.60, 1.6)) - 0.19, length(q + float2(0.05, 0.08)) - 0.155);
+    d = min(d, length(q - float2(0.12, -0.045)) - 0.125);
+    return 1 - smoothstep(-0.02, 0.01, d);
+}
+
+// Keep the distant ridges blue and carry clouds through the tilt down to the snow market.
+float4 ps_backdrop(V2P i, float2 vpos : VPOS) : COLOR
+{
+    float3 c = tex2D(BASE, i.uv).rgb;
+    if (EMIT.y > 0) {
+        float haze = 1 - smoothstep(0.35, 0.85, c.g);
+        c = lerp(c, float3(0.29, 0.61, 0.73) + c.g * 0.36, haze * 0.68);
+    }
+    if (EMIT.x > 0) {
+        // A cut joins two different cameras in mid-sky. Start the market tilt from the same cloud layer.
+        float2 p = (vpos + 0.5) * SCREEN.xy + float2(0, EMIT.z * 0.96);
+        float layer = cloud((p - float2(0.30, 0.37)) * float2(1.45, 1.65));
+        layer += 0.8 * cloud((p - float2(0.86, 0.18)) * float2(-1.9, 2.45));
+        layer += 0.6 * cloud((p - float2(0.71, 0.65)) * float2(2.2, 3.1));
+        layer += 0.4 * cloud((p - float2(0.07, 0.78)) * float2(-3.1, 3.6));
+        c = lerp(c, float3(0.91, 0.97, 1), layer);
+    }
+    return float4(c * 1.16, 1);
+}
+
 float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
 {
     float4 tex = tex2D(BASE, i.uv);
@@ -342,8 +376,6 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
     float3 ma, mn;
 #ifdef MOVING_SET
     // The opening moves entire streets past the camera. Keep the paving on the street.
-    // The flowers have green painted behind them. Replace just that green with grass.
-    if (MASK.x == 1) m = smoothstep(0.06, 0.24, tex.g - max(tex.r, tex.b));
     material(i.local, normalize(i.local_n), ma, mn);
     mn = normalize(float3(dot(i.row0, mn), dot(i.row1, mn), dot(i.row2, mn)));
 #else

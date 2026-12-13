@@ -318,18 +318,20 @@ int look_char_draw(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE type, UINT start, UIN
     return 0;
 }
 
-static void record_char(IDirect3DDevice8 *dev, DWORD shader, D3DPRIMITIVETYPE type, UINT start, UINT count)
+static void record_caster(IDirect3DDevice8 *dev, DWORD shader, D3DPRIMITIVETYPE type, UINT start, UINT count, const float *world)
 {
     DWORD cull;
     IDirect3DVertexBuffer8 *vb;
     UINT stride;
     IDirect3DDevice8_GetRenderState(dev, D3DRS_CULLMODE, &cull);
-    if (cull == D3DCULL_CW || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return;
+    if ((!world && cull == D3DCULL_CW) || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return;
     IDirect3DVertexBuffer8_Release(vb);
+    if (world && stride != 36) return;
     struct rec *e = add_rec();
     if (!e) return;
     e->vb = vb, e->shader = shader, e->stride = stride, e->start = start, e->count = count, e->type = type;
-    IDirect3DDevice8_GetVertexShaderConstant(dev, 0, e->m, 96);
+    if (world) memcpy(e->m, world, 48);
+    else IDirect3DDevice8_GetVertexShaderConstant(dev, 0, e->m, 96);
 }
 
 // The characters' sun map for the next frame, from the draws recorded in this one.
@@ -345,6 +347,7 @@ static void char_shadows(IDirect3DDevice8 *dev)
     if (invert(vc, inv)) {
         for (UINT i = 0; i < nrecs; i++) {
             struct rec *e = &recs[i];
+            if (!e->shader) continue;
             for (int y = 0; y < 4; y++)
                 for (int x = 0; x < 4; x++)
                     e->m[88 + y][x] = inv[y][0] * e->m[92][x] + inv[y][1] * e->m[93][x] + inv[y][2] * e->m[94][x] + inv[y][3] * e->m[95][x];
@@ -365,6 +368,7 @@ static void char_shadows(IDirect3DDevice8 *dev)
         const float (*clip)[4] = (const float (*)[4])hd_cmap_clip();
         for (UINT i = 0; i < nrecs; i++) {
             struct rec *e = &recs[i];
+            if (!e->shader) continue;
             float lc[4][4];
             for (int a = 0; a < 4; a++)
                 for (int b = 0; b < 4; b++) lc[a][b] = clip[a][0] * e->m[88][b] + clip[a][1] * e->m[89][b] + clip[a][2] * e->m[90][b] + clip[a][3] * e->m[91][b];
@@ -372,6 +376,10 @@ static void char_shadows(IDirect3DDevice8 *dev)
             int bones = 3;
             for (int c = 0; c < NCHAR; c++) if (chars[c].game == e->shader) bones = chars[c].bones;
             hd_cmap_draw(d, d3d9_vb(e->vb), e->stride, e->type, e->start, e->count, e->m[0], lc[0], bones);
+        }
+        if (loaded_scene == 0) for (UINT i = 0; i < nrecs; i++) {
+            struct rec *e = &recs[i];
+            if (!e->shader && e->vb) hd_cmap_prop(d, d3d9_vb(e->vb), e->type, e->start, e->count, e->m[0]);
         }
         hd_cmap_end(d);
         IDirect3DDevice8_EndScene(dev);
@@ -443,7 +451,8 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
     UINT stride = 0, n = type == D3DPT_TRIANGLESTRIP ? count + 2 : type == D3DPT_TRIANGLELIST ? count * 3 : 0;
     BYTE *v;
     UINT64 tex = textures_bound_hash(0);
-    if (api || !n || !hd_solid_texture(tex)) return 0;
+    int stall = loaded_scene == 0 && tex == 0x5933e075342c0f23ULL && n == 4;
+    if (api || !n || (!stall && !hd_solid_texture(tex))) return 0;
     // The side-on wall set passes overhead in the two wide shots.
     if (loaded_scene == 0 && tex == 0x5e917596a96c6d2bULL && real_view._33 < 0.9f) return 0;
     IDirect3DDevice8_GetVertexShader(dev, &fvf);
@@ -458,6 +467,7 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
         IDirect3DVertexBuffer8_Unlock(vb);
     }
     IDirect3DVertexBuffer8_Release(vb);
+    if (stall) return ok && key == 0x8dae187894be92dcULL; // duplicate floor travelling with the stall
     int proto = ok ? hd_solid_proto(key, tex) : -1;
     if (proto < 0) return 0;
     float rows[3][4];
@@ -575,6 +585,15 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     hd_redirect(d);
     if (!hd_redirected()) return quick_restore(dev), 0;
     hd_sky(d);
+    if (!api && loaded_scene == 0 && textures_bound_hash(0) == 0xabcb1079cae8cf67ULL) {
+        D3DMATRIX w;
+        IDirect3DDevice8_GetTransform(dev, D3DTS_WORLD, &w);
+        // Paris uses the slot machine's apple texture for the spinning camera's flash.
+        if (w._42 > 6000 && w._43 < -2500) {
+            if (!start) hd_camera_flash(&w._41, &w._11, &w._21);
+            return 1;
+        }
+    }
     if (solid_draw(dev, api, type, start, count)) return 1;
     if (loaded_scene != PLANET_LOOK && merge_draw(dev, api, type, start, count)) return 1; // a few hundred draws: nothing to merge
     DWORD shader, zwrite, blend, fog, src, dst, op;
@@ -608,7 +627,7 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
         hd_invalidate();
         if (hd_prepass_needed()) prepass(dev);
         if (!hd_additions_done()) hd_additions(d), merge_state_changed();
-        if (api == 0) record_char(dev, shader, type, start, count);
+        if (api == 0) record_caster(dev, shader, type, start, count, NULL);
         return solid_globe(dev, api, type, start, count);
     }
     if ((shader & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW) return hd_sprite_swap(d, textures_bound_hash(0)), 0;
@@ -653,6 +672,10 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     if (op0 != D3DTOP_MODULATE2X || a1 != D3DTA_TEXTURE || op1 != D3DTOP_DISABLE || !textures_bound(0) || tt) return quick_restore(dev), 0;
     float rows[3][4];
     world_rows(dev, rows);
+    // Market stall, canopy and posts travel together across the snow.
+    if (loaded_scene == 0 && rows[0][3] > 19000 && rows[0][3] < 21000 &&
+        (raw == 0xbc608184f5880e29ULL || raw == 0x23c99acd4ecb84f3ULL || raw == 0xb20a7bff22312eddULL))
+        record_caster(dev, 0, type, start, count, rows[0]);
     if (loaded_scene == PLANET_LOOK && hd_live_door_shadows()) planet_door_shadow(dev, raw, type, start, count, rows[0]);
     if (attached) {
         quick_restore(dev);
@@ -804,7 +827,7 @@ static int look_scene(int scene)
 }
 
 // At Present: level and data, the characters' sun map, measurements.
-void look_frame(IDirect3DDevice8 *dev)
+int look_frame(IDirect3DDevice8 *dev)
 {
     FILE *f = settings.tests ? fopen("taz-hd\\look", "r") : NULL;
     if (f) {
@@ -863,6 +886,16 @@ void look_frame(IDirect3DDevice8 *dev)
         }
     }
     stat_world = stat_game = merge_stat_pieces = merge_stat_draws = 0;
+
+    // A cut between fixed cameras interpolates through empty space for one frame.
+    static D3DMATRIX last;
+    static int still;
+    int changed = memcmp(&last, &real_view, sizeof last) != 0;
+    int story = loaded_scene == 0 && remaster();
+    int hold = story && still >= 2 && changed;
+    still = story && !changed ? still + 1 : 0;
+    last = real_view;
+    return hold;
 }
 
 void look_present_ms(double ms)

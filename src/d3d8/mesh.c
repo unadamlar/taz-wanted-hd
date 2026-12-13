@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "proxy.h"
+#include "game.h"
 
 #define DIR "taz-hd\\meshes"
 #define REPS 128 // headers are read at startup, the rest (Taz-sized: ~3.5 MB) when the game first draws that model
@@ -380,7 +381,19 @@ HRESULT mesh_draw(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE type, UINT start, UINT
             if (r->batches[i].start == start && r->batches[i].count == count && r->batches[i].type == (DWORD)type) break;
     if (!r || i == r->h->nbatches) {
         IDirect3DVertexBuffer8_Release(src);
-        return smooth_draw(dev, type, start, count, draw);
+        // Sam's brim has two overlapping skins. Its underside pokes through when he stamps on it.
+        int sam = look_redirected() && SCENE == 0 && textures_bound_hash(0) == 0x26d1da68d5a25bc5ULL;
+        if (sam &&
+            (start <= 4 || start == 174 || start == 210 || start == 214 || (start >= 222 && start <= 230) ||
+             start == 452 || start == 474 || start == 492 || start == 654 || start == 660 || start == 716 || start == 756)) {
+            DWORD cull;
+            IDirect3DDevice8_GetRenderState(dev, D3DRS_CULLMODE, &cull);
+            IDirect3DDevice8_SetRenderState(dev, D3DRS_CULLMODE, D3DCULL_CCW);
+            HRESULT hr = smooth_draw(dev, 1, type, start, count, draw);
+            IDirect3DDevice8_SetRenderState(dev, D3DRS_CULLMODE, cull);
+            return hr;
+        }
+        return smooth_draw(dev, sam && start == 51, type, start, count, draw);
     }
     float c[48][4];
     IDirect3DDevice8_GetVertexShaderConstant(dev, 0, c, 48);

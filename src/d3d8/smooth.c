@@ -25,7 +25,7 @@ _Static_assert(sizeof(struct cvert) == 52, "character vertex layout");
 // colour, texture coordinates.
 const DWORD smooth_decl[8] = { 0x20000000, 0x40020000, 0x40020001, 0x40050002, 0x40020003, 0x40040004, 0x40010005, 0xffffffff };
 
-struct entry { IDirect3DVertexBuffer8 *src, *vb; UINT start, count, tris; D3DPRIMITIVETYPE type; };
+struct entry { IDirect3DVertexBuffer8 *src, *vb; UINT start, count, tris; int brim; D3DPRIMITIVETYPE type; };
 // Per buffer: per-position normals and hard-edge flags for the curved shape, and a copy of its
 // vertices with evened-out normals for the shading.
 struct mesh { IDirect3DVertexBuffer8 *src; UINT n; float (*gn)[3]; BYTE *sharp; struct cvert *v; };
@@ -338,6 +338,18 @@ static struct entry *build(IDirect3DDevice8 *dev, struct entry *e)
         if (!memcmp(v[a].p, v[b].p, 12) || !memcmp(v[b].p, v[c].p, 12) || !memcmp(v[a].p, v[c].p, 12)) continue;
         const struct corner cs[3] = { { &v[a], m->gn[a], m->sharp[a] }, { &v[b], m->gn[b], m->sharp[b] }, { &v[c], m->gn[c], m->sharp[c] } };
         tessellate(cs, out + tris * 3);
+        // The underside shares upward normals with the top along the rolled edge.
+        if (e->brim && (e->start != 51 || t == 8)) { // batch 51 has just one brim triangle
+            const float *p = v[a].p, *q = v[b].p, *r = v[c].p;
+            if ((q[0] - p[0]) * (r[1] - p[1]) < (q[1] - p[1]) * (r[0] - p[0])) {
+                for (int j = 0; j < LEVEL * LEVEL * 3; j++) {
+                    struct cvert *o = out + tris * 3 + j;
+                    float x = o->p[0] / 480, y = (o->p[1] - 465) / 370;
+                    float k = 1 / sqrtf(1 + x * x + y * y);
+                    o->n[0] = x * k, o->n[1] = y * k, o->n[2] = -k;
+                }
+            }
+        }
         tris += LEVEL * LEVEL;
     }
     IDirect3DVertexBuffer8_Unlock(e->src);
@@ -367,7 +379,7 @@ int smooth_character(IDirect3DDevice8 *dev)
     return ours;
 }
 
-HRESULT smooth_draw(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE type, UINT start, UINT count,
+HRESULT smooth_draw(IDirect3DDevice8 *dev, int brim, D3DPRIMITIVETYPE type, UINT start, UINT count,
                     HRESULT (WINAPI *draw)(IDirect3DDevice8 *, D3DPRIMITIVETYPE, UINT, UINT))
 {
     IDirect3DVertexBuffer8 *src = NULL;
@@ -379,7 +391,7 @@ HRESULT smooth_draw(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE type, UINT start, UI
 
     UINT32 h = ((UINT32)(UINT_PTR)src >> 4) * 2654435761u ^ start * 40503u ^ count * 977u ^ type;
     UINT i = h & (TABLE - 1);
-    while (table[i].src && !(table[i].src == src && table[i].start == start && table[i].count == count && table[i].type == type))
+    while (table[i].src && !(table[i].src == src && table[i].brim == brim && table[i].start == start && table[i].count == count && table[i].type == type))
         i = (i + 1) & (TABLE - 1);
     struct entry *e = &table[i];
     if (!e->src) {
@@ -388,7 +400,7 @@ HRESULT smooth_draw(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE type, UINT start, UI
             i = h & (TABLE - 1);
             e = &table[i];
         }
-        *e = (struct entry){ .src = src, .start = start, .count = count, .type = type };
+        *e = (struct entry){ .src = src, .brim = brim, .start = start, .count = count, .type = type };
         build(dev, e);
     }
     HRESULT hr;

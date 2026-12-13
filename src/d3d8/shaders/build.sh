@@ -41,6 +41,7 @@ c scene.hlsl ps_depth ps_3_0 ps_depth
 c scene.hlsl ps_shadow_depth ps_3_0 ps_shadow_depth
 c scene.hlsl ps_char_depth ps_3_0 ps_char_depth
 c scene.hlsl ps_world ps_3_0 ps_world
+c scene.hlsl ps_backdrop ps_3_0 ps_backdrop
 c scene.hlsl ps_scenery ps_3_0 ps_scenery
 c scene.hlsl ps_world ps_3_0 ps_world_mat MATERIAL
 c scene.hlsl ps_world ps_3_0 ps_set MATERIAL MOVING_SET

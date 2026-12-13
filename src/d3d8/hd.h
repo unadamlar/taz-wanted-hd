@@ -23,6 +23,7 @@ void hd_redirect(hd_dev d);             // the game's next 3D draws land in our 
 void hd_rebind(hd_dev d, int on_bb);    // the game set a target: the back buffer again, or its own
 int hd_redirected(void);
 int hd_post_done(void);
+void hd_camera_flash(const float *p, const float *radius, const float *axis);
 void hd_post(hd_dev d);                 // resolve, bloom, tone map to the back buffer
 int hd_scenery(hd_dev d, const float *world);
 void hd_story(hd_dev d, int opening);
@@ -50,6 +51,7 @@ void hd_cmap_begin(hd_dev d, const float *centre);
 const float *hd_cmap_clip(void);        // 4x4 clip rows
 void hd_cmap_draw(hd_dev d, struct IDirect3DVertexBuffer9 *v, unsigned stride, int type, unsigned start, unsigned count,
                   const float *bones, const float *light, int nbones);
+void hd_cmap_prop(hd_dev d, struct IDirect3DVertexBuffer9 *v, int type, unsigned start, unsigned count, const float *world);
 void hd_cmap_end(hd_dev d);
 
 // Game surfaces through our shaders.

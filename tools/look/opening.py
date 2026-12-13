@@ -8,6 +8,9 @@ from pathlib import Path
 from random import Random
 from struct import pack
 
+import numpy as np
+import props3d
+
 root = Path(sys.argv[1])
 out = root / "scene00"
 (out / "tex").mkdir(parents=True, exist_ok=True)
@@ -51,9 +54,11 @@ surface(
     "42d4cd0d345a3e2f 5e917596a96c6d2b 975497ba6399d08b 4b7dd4470f4341e5",
 )
 grass = material("lawn", (0.55, 2.65, 1.65), 3, 430, 1)
-surface(grass, "21916d1e8e9bc745 5376ed38e956e8f3 cddc5c1f8c0f0af7", 0)
 surface(
-    grass, "180cceeb81ee6dd7 959e78096309f843 3c27ddb6650bcf31 e1c32de446e24d8d ec0efaf7441a3589 7e1131553d98c9f3", 1
+    grass, "21916d1e8e9bc745 5376ed38e956e8f3 cddc5c1f8c0f0af7 8d566b470a40efe5 9348ac14ccedfcb9 58a7e3ddb7556a95", 0
+)
+surface(
+    grass, "180cceeb81ee6dd7 959e78096309f843 3c27ddb6650bcf31 e1c32de446e24d8d ec0efaf7441a3589 7e1131553d98c9f3", 0
 )
 surface(material("snowfield", (1, 1, 1), 4, 510, 1.7), "5933e075342c0f23 89b2bf20f22e19cd")
 surface(material("dirt", (1.65, 1.4, 1.1), 3, 530, 1.1), "188e564d7fc5c2fd", 0)
@@ -105,7 +110,7 @@ def oval(x, y, z, radius, height, colour, light=False, depth=1):
     )
 
 
-def attach(key, texture, paris=False):
+def attach(key, texture, z_up=False):
     data, indices, subs = bytearray(), [], []
     for mat, (vertices, faces) in enumerate(parts):
         if not faces:
@@ -113,7 +118,7 @@ def attach(key, texture, paris=False):
         base = len(data) // 36
         subs.append(pack("<III", mat, len(indices), len(faces)))
         for pos, normal, col in vertices:
-            if paris:  # z up
+            if z_up:
                 pos, normal = [(x, -z, y) for x, y, z in (pos, normal)]
             data.extend(pack("<6fI2f", *pos, *normal, 0xFF000000 | col, pos[0] / 100, pos[1] / 100))
         indices.extend(base + i for i in faces)
@@ -167,11 +172,58 @@ def planter(x, y, z):
         )
 
 
+def box(x, y, z, w, h, depth, colour, light=False):
+    verts, indices = parts[light]
+    for axis in range(3):
+        for side in (-1, 1):
+            base = len(verts)
+            for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                d = (side, u, v)
+                pos = tuple(
+                    c + size * d[(i - axis) % 3] / 2 for i, (c, size) in enumerate(zip((x, y, z), (w, h, depth)))
+                )
+                verts.append((pos, tuple(side if i == axis else 0 for i in range(3)), colour))
+            for j in (0, 1, 2, 0, 2, 3):
+                indices.append(base + (j * side) % 4)
+
+
+# The uphill row slides into place as the camera reverses. Build out the painted fronts.
+for i, x in enumerate(range(-1800, 1801, 450)):
+    bottom = -300 + 0.06 * x
+    height = 770 + (i % 3) * 114
+    box(x, bottom + height / 2, 898, 448, height, 114, (0x674A88, 0x38467A, 0x8B4F72)[i % 3])
+    for y in (bottom + 225, bottom + height - 31, bottom + height):
+        box(x, y, 838, 463, 24, 75, 0x8483A9)
+    box(x - 109, bottom + 110, 826, 122, 220, 32, 0x15163A)
+    for j in range(3):
+        for k in range(3):
+            xx, yy = x + (j - 1) * 137, bottom + 325 + k * (height - 405) / 3
+            box(xx, yy, 830, 95, 137, 33, 0x15163A)
+            lit = (i * 3 + j + k * 2) % 5 < 2
+            for dx in (-20, 20):
+                box(xx + dx, yy, 810, 33, 109, 10, 0xFFC368 if lit else 0x325694, lit)
+            box(xx, yy - 70, 810, 112, 14, 52, 0xADA0B8)
+attach(0xF74AC75F60EF61AA, 0x00B1EEE1C0F449BD, True)
+
 # Night street. The camera looks uphill, then back at the shop.
 for x, y, z in [(3550, -5546, -3240), (3540, -5520, -1460), (3540, -5280, 55), (3600, -4900, 2200)]:
     lamp(x, y, z, 690)
 for z in (-3790, -3190):
     planter(2650, -5546, z)
+for x, z in [(2950, 680), (2980, 2070), (3020, 3510), (3210, 4830)]:
+    y = -5220 + z * 0.23
+    lamp(x, y, z, 740)
+    planter(x - 205, y, z + 145)
+# Recessed shop windows beside the stairs and up the hill.
+for x, y, z in [(2110, -5180, -1510), (2110, -5180, -1120), (2700, -4840, -535), (2700, -4730, -105)]:
+    box(x, y, z, 66, 412, 325, 0x32304E)
+    for dz in (-72, 72):
+        box(x + 36, y, z + dz, 14, 346, 118, 0xFFA048, True)
+        for dy in (-82, 82):
+            box(x + 46, y + dy, z + dz, 12, 14, 126, iron)
+    box(x + 46, y - 214, z, 114, 35, 348, 0x9988B2)
+    for i in range(7):
+        box(x + 84, y + 204, z + (i - 3) * 50, 124, 37, 50, 0xB23C57 if i % 2 else 0xFBD38A)
 attach(0x998490CC00223091, 0x0DD0116B24374C51)
 
 # Two sliding wall sections. Keep the centre clear for the chase.
@@ -181,14 +233,72 @@ for key in (0x85A4A76D24F3C9F3, 0xAA58C4ACCBA87D9D):
         oval(x, 442, 361, 63, 79, 0xFF4716, True, 0.6)
         for h in (370, 509):
             turn(x, h, 361, [(0, 34), (12, 35), (15, 0)], brass)
-    for i in range(42):
-        x, z = rng.uniform(-3500, 3500), rng.uniform(720, 1840)
-        h = rng.uniform(210, 730)
-        col = rng.choice((0x125555, 0x296952, 0x3D9162, 0x347D52))
-        oval(x, h - 340, z, 295, 270, col)
-        oval(x + 137, h - 210, z, 205, 151, col)
-        oval(x - 61, h - 111, z, 189, 145, col)
+    for i in range(8):
+        x, z = -3200 + 850 * i + rng.uniform(-120, 120), rng.uniform(910, 1600)
+        h = rng.uniform(630, 1140)
+        turn(x, -340, z, [(0, 52), (h, 18)], 0x753C2A, 8)
+        for k, col in enumerate((0x155A4B, 0x23774D, 0x459959)):
+            r = h * (0.32 - k * 0.06)
+            turn(x, -340 + h * (0.46 + 0.19 * k), z, [(0, 0), (0, r), (r * 0.38, r * 0.62), (r * 1.65, 0)], col)
     attach(key, 0x5E917596A96C6D2B)
+
+
+# Each hillside rotates with its set. Grow the gameplay flowers along the local ground normal.
+def flowers(key, tex, centre, normal):
+    up = np.array(normal) / np.linalg.norm(normal)
+    right = np.cross(up, [1, 0, 0])
+    right /= np.linalg.norm(right)
+    basis = np.array([right, up, np.cross(right, up)])
+    palette = [(0.96, 0.06, 0.09), (0.98, 0.72, 0.08), (0.94, 0.92, 0.83), (0.14, 0.24, 0.95)]
+    verts, indices = parts[0]
+    petals = Random(key)
+    for k, (x, z) in enumerate(((-82, -18), (18, 54), (92, -45), (-12, -75))):
+        h = 47 + 13 * sin(k * 4)
+        turn(x, 0, z, [(-52, 4), (h, 2)], 0x478035, 6)
+        pos, normals, rgb = props3d.flower(
+            np.array([x, h, z]), 42 + 7 * cos(k * 4), palette[k], (0.95, 0.8, 0.2), petals, cheap=True, round_=True
+        )
+        colours = (np.clip(rgb, 0, 1) ** (1 / 2.2) * 255).round().astype(int) @ [65536, 256, 1]
+        indices.extend(range(len(verts), len(verts) + len(pos)))
+        verts.extend(zip(pos, normals, colours))
+    positions, normals, colours = zip(*verts)
+    verts[:] = zip(centre + np.array(positions) @ basis, np.array(normals) @ basis, colours)
+    attach(key, tex)
+
+
+tex = 0x180CCEEB81EE6DD7
+flowers(0x984BEC501EDFAA5C, tex, (374, -1112, -199), (0.434, -0.587, 0.684))
+flowers(0xCA1ECB09EA52A408, tex, (1882, 1253, -582), (0.809, 0.0, 0.588))
+flowers(0x26269E6D6409ACFA, tex, (-1146, -360, -593), (0.001, 0.674, -0.739))
+flowers(0xAB2FDB90A25F072F, tex, (3279, -364, -593), (0.001, 0.674, -0.739))
+tex = 0x959E78096309F843
+flowers(0xD458EBCA04ADAD95, tex, (499, -1501, -686), (0.465, -0.684, 0.562))
+flowers(0x0479E319986C4F26, tex, (1002, -1112, -718), (0.59, -0.587, 0.554))
+flowers(0x68925E01CDA2C661, tex, (1193, 1253, 152), (0.637, 0.0, 0.771))
+flowers(0x0B44072472C25E32, tex, (1276, -1663, -2405), (0.681, -0.718, 0.141))
+flowers(0xD0F8D698990FF686, tex, (624, -362, -593), (0.001, 0.674, -0.739))
+flowers(0xA14371BA4581CDB0, tex, (1066, -362, -593), (0.001, 0.674, -0.739))
+flowers(0x4FE828E103166A8F, tex, (-3359, -358, -593), (0.001, 0.674, -0.739))
+flowers(0x4EDE232AB172152D, tex, (-704, -361, -593), (0.001, 0.674, -0.739))
+flowers(0x8B4471FE5DD4CF27, tex, (-2916, -359, -593), (0.001, 0.674, -0.739))
+tex = 0xEC0EFAF7441A3589
+flowers(0xF0B696944412A838, tex, (-382, 1002, 894), (0.248, -0.062, 0.967))
+flowers(0x083417BAE7B9D362, tex, (-133, -890, 173), (0.312, -0.533, 0.787))
+tex = 0x7E1131553D98C9F3
+flowers(0x0F33F8BF9779EAAB, tex, (-367, -1663, -416), (0.253, -0.726, 0.639))
+flowers(0x2077E9E1CB1B3468, tex, (2115, -1753, 2599), (0.561, -0.457, 0.69))
+tex = 0x3C27DDB6650BCF31
+flowers(0x12D4F6FBD77C5596, tex, (3279, -181, -316), (0.001, 0.96, -0.281))
+flowers(0xCE63C78BBC291086, tex, (-1146, -177, -316), (0.001, 0.96, -0.281))
+flowers(0xED04E17AC1F02B36, tex, (1509, -179, -316), (0.001, 0.96, -0.281))
+tex = 0xE1C32DE446E24D8D
+flowers(0x7E085A3543C172AE, tex, (2836, -364, -593), (0.001, 0.674, -0.739))
+flowers(0x2E11BA1DB34302BB, tex, (-703, -177, -316), (0.001, 0.96, -0.281))
+flowers(0xFB95DCA8A2FF2ABF, tex, (2394, -180, -316), (0.001, 0.96, -0.281))
+flowers(0x708DE4C1310FA9BA, tex, (-261, -361, -593), (0.001, 0.674, -0.739))
+flowers(0x9AA1B70463099E41, tex, (624, -178, -316), (0.001, 0.96, -0.281))
+flowers(0x9AA1FE087BABDB9E, tex, (-3358, -175, -316), (0.001, 0.96, -0.281))
+flowers(0x9BA1EBF6490269E1, tex, (1952, -179, -316), (0.001, 0.96, -0.281))
 
 # Paris promenade.
 for x in (275, 1710, 2530, 3260):
