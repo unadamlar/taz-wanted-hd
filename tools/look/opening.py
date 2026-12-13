@@ -336,6 +336,54 @@ for x in range(-1120, 1800, 410):
         oval(x, y, 1006, 10, 10, 0xFF9428, True)
 attach(0x9845ABA0326225BD, 0xE6D1D3837CF4252F)
 
+
+# The jackpot is painted into just 106 x 20 texels on the moving cabinet.
+def jackpot():
+    gold, amber, ink = 0xAF9647, 0xAA6925, 0x140E35
+    box(6, 84.2, 78, 159, 0.7, 26, gold, True)
+    box(5, 84.6, 78, 156, 0.5, 20.5, ink)
+    turn(-72, 85, 78, [(-1, 17.5), (0, 17.5), (0.25, 16.8), (0.25, 0)], gold, 64, True)
+    turn(-72, 85.3, 78, [(0, 14.5), (0, 0)], ink, 64)
+
+    # Two matching halves of the S, swept along a cubic curve.
+    box(-72, 85.6, 78, 1.8, 0.4, 24, gold, True)
+    verts, indices = parts[1]
+    for side in (-1, 1):
+        base = len(verts)
+        for i in range(33):
+            t = i / 32
+            u = 1 - t
+            x, z = 6 * t**3 - 43 * t * u * u, 5 * t**3 + 41 * t * t * u + 3 * t * u * u
+            dx, dz = 18 * t * t - 43 * u * u + 86 * t * u, 76 * t * u - 26 * t * t + 3 * u * u
+            k = 1.75 / hypot(dx, dz)
+            for s in (-k, k):
+                pos = (-72 + side * (x + s * dz), 85.85, 78 + side * (z - s * dx))
+                verts.append((pos, (0, 1, 0), gold))
+            if i:
+                a = base + 2 * i
+                indices.extend((a - 2, a - 1, a, a, a - 1, a + 1))
+
+    # Seven-segment lamps, with a half-width space for each separator.
+    x = -51
+    for digit in "07,979,794,779":
+        if digit == ",":
+            box(x + 2.6, 85, 72.5, 2, 0.5, 2.8, amber, True)
+            box(x + 2.1, 85, 70.7, 1, 0.5, 1, amber, True)
+            x += 5.2
+            continue
+        for segment in {"0": "abcdef", "7": "abc", "9": "abcdfg", "4": "bcfg"}[digit]:
+            if segment in "agd":
+                box(x + 5.2, 85, 84 - 6 * "agd".index(segment), 6.4, 0.5, 1.6, amber, True)
+            else:
+                dx = 3.2 if segment in "bc" else -3.2
+                dz = 3 if segment in "bf" else -3
+                box(x + 5.2 + dx, 85, 78 + dz, 1.6, 0.5, 5.2, amber, True)
+        x += 10.4
+    attach(0xF2258B0596FA5A97, 0x43CBD4C01D5D23E7)
+
+
+jackpot()
+
 # The last path rolls like a wheel. Root stones and flowering tufts just inside its rim.
 for k in range(112):
     for side in (-1, 1):
