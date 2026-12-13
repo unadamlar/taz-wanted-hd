@@ -169,7 +169,8 @@ The full player notes, uninstall steps and the supported `taz.exe` version are i
 
 ## Build from source
 
-Needs Linux, `i686-w64-mingw32-gcc`, Python 3 with numpy and Pillow, ffmpeg, zip, and
+Needs Linux, `i686-w64-mingw32-gcc`, Python 3 with numpy and Pillow, ffmpeg, zip,
+`rsvg-convert` and DejaVu Sans Bold for signs and dials, and
 [realesrgan-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan) on `PATH` (or set
 `REALESRGAN` to its path). The textures and videos are made from your own copy of the game:
 

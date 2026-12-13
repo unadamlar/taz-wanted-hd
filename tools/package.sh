@@ -30,6 +30,7 @@ else
     mkdir -p "$out/taz-hd/meshes"
     cp extracted/meshes/out/*.bin "$out/taz-hd/meshes/"
 fi
+python3 tools/look/signs.py "$out/taz-hd/textures"
 sed "s/VERSION/$v/" package/README.txt > "$out/README.txt"
 cp LICENSE "$out/LICENSE.txt"
 mkdir -p "$out/taz-hd/licenses" # d3d8to9 is compiled into the DLL; its BSD-2 notice ships with it
