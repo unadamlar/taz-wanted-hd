@@ -11,6 +11,14 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
 
 ## Where it stands
 
+- Main menu (2026-12-13). The game controls the camera throughout scene 1, so Audio Options shows the
+  gramophone and Start Game shows all three slots. Menu text defaults to 1x and keeps saved choices.
+  The island now has one continuous grass edge along the bank. The orange teeth are blended out and the
+  blue rocks keep their grass on top. The low tree crowns sit below the Two-Player floor.
+  Checked Start Game through initials, both options pages, Two-Player, Records and Extras at 1920×1080
+  under Proton. The dark recesses behind Taz on the initials screen also appear in Original 2002.
+  Captures and export log are in `extracted/look/reports/menu-1213/`.
+
 - Blender look test, zoo hub, three art passes: `extracted/look/pass3/` is the current best
   (`final-B-pass2-vs-pass3.jpg`, `final-A-pass2-vs-pass3.jpg`, `final-C-strip.jpg`). The user likes the direction.
 - Remaster defaults on when the frontend scene pack is installed. `look=0` disables it.

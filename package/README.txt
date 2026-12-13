@@ -10,7 +10,7 @@ What it does
 - Replaces the game's textures, fonts and loading screens with 4x upscaled versions.
 - Smooths jagged edges with anti-aliasing (multisampling).
 - Plays the intro videos upscaled and full screen.
-- Faster menu text (lands in about a quarter of the time; the camera and characters keep their pace).
+- Menu text uses the original speed by default. Choose 1x to 4x in Game Options.
 - Its settings live in the game's own menus (Game Options, and Options in the pause menu), with
   keyboard or controller.
 - Rounder, smoother characters with cleaner cartoon shading; Taz gets new hands and his ears, fur

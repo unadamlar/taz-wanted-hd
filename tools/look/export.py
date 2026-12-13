@@ -523,6 +523,9 @@ for o in props:
         kit.round_water_bank(o.data, SC)
         o.data.materials[0] = bpy.data.materials.new("kit_pond_bank")
     p, n, c, uv, m = tris_of(o, True)
+    if "treehouse_floor" in LEVEL and o.name.startswith("kit_crown_") and p[:, 2].min() > 0:
+        # Keep the two low crowns under the planks, including their moving leaves.
+        p[:, 1] -= max(0, p[:, 1].max() - LEVEL["treehouse_floor"])
     ntri = len(p) // 3
     if ntri > SPLIT:
         cen = p.reshape(-1, 3, 3).mean(1)
@@ -2021,15 +2024,13 @@ if cfg["cards"] or cfg["soft"]:
         for d in ds:
             solids.setdefault((solid.key_of(d[4]), d[0]), pi)  # the same model can come in several paints
 
-CARD_UP_SHARE = {"spike": 1.01, "grille": 1.01, "lip": 0.5, "fringe": 0.5, "hang": 0.98, "turf": 0.9}  # curtains also follow sloping ledges
-PER_CARD = ("icicles", "grille", "lip", "fringe", "hang", "turf")  # kinds built card by card, not one model per cluster
+CARD_UP_SHARE = {"spike": 1.01, "grille": 1.01, "lip": 0.5, "fringe": 0.5, "hang": 0.98}  # curtains also follow sloping ledges
+PER_CARD = ("icicles", "grille", "lip", "fringe", "hang")  # kinds built card by card, not one model per cluster
 
 
 def rebuildable(kind, t):
     """Pieces a kind can rebuild; the rest stay the game's cards: grilles want whole uv rectangles, lips the full band."""
     du = t[1].reshape(-1, 2)
-    if kind == "turf":  # a rim strip may show only the painted teeth's band
-        return np.ptp(du[:, 1]) > 0.3
     if kind in ("lip", "fringe", "hang"):
         return np.ptp(du[:, 1]) > 0.8
     if kind == "grille":
@@ -2140,7 +2141,7 @@ def rebuilt_geo(kind, T, labs, rng, c, lit):
                 continue
             P, N, C = geo
             Q = np.c_[u0 + P[:, 0] / size[0], v0 + P[:, 1] / size[1], P[:, 2]]
-        elif kind in ("fringe", "turf", "hang"):  # a zigzag skirt: its teeth from the paint's outline, its colour bands from the paint's edge
+        elif kind in ("fringe", "hang"):  # a zigzag skirt: its teeth from the paint's outline, its colour bands from the paint's edge
             v_ = solid.uv_axes(dp, du)[1]
             u0, u1, v0, v1 = fu[:, 0].min(), fu[:, 0].max(), fu[:, 1].min(), fu[:, 1].max()
             down = 1 if v_[1] < 0 else -1
@@ -2152,14 +2153,7 @@ def rebuilt_geo(kind, T, labs, rng, c, lit):
             cut = a[::down][:, ((xs % 1) * w).astype(int) % w]
             depth = (h - np.argmax(cut[::-1], 0)) / h * (v1 - v0) * size[1]  # the lowest paint in each column
             paint = lambda x: np.clip((x * lit * 1.3 - (x * lit * 1.3).mean()) * 1.3 + (x * lit * 1.3).mean(), 0, 1)  # the paint under its baked light, more saturated
-            if kind == "turf":  # a sod lip over the painted teeth, as deep as the deepest tooth near each point
-                H = depth.max()
-                run = max(int(len(xs) / max((u1 - u0) * 6, 1)), 1)
-                env = np.array([depth[max(i - run, 0):i + run + 1].max() for i in range(len(depth))])
-                X = (xs - u0) * size[0]
-                X = X[0] + (X - X[0]) * 1.04 - 0.02 * (X[-1] - X[0])  # a little past both ends, so neighbours overlap
-                P, N, C = props3d.turf(X, env * 1.08, 0.18 * H, paint(c / lit) * 1.15, c * [0.38, 0.28, 0.18], rng, 0.045 * H)  # the sod darkens to soil underneath
-            elif kind == "hang":  # shaggy hanging moss draping over a plateau edge, bulging outward away from the plateau
+            if kind == "hang":  # shaggy hanging moss draping over a plateau edge, bulging outward away from the plateau
                 top_pat, col_hex = next(v for p, v in LEVEL["hang_skirts"].items() if fnmatch.fnmatch(labs[0], p))
                 moss = props3d.rounded_moss if labs[0] in LEVEL.get("rounded_hang", ()) else props3d.hang_moss
                 P, N, C = moss(col_hex, (xs - u0) * size[0], depth, rng)
@@ -2172,20 +2166,16 @@ def rebuilt_geo(kind, T, labs, rng, c, lit):
             top = v0 if down > 0 else v1
             Q = np.c_[u0 + P[:, 0] / size[0], top + down * P[:, 1] / size[1], P[:, 2]]
             N = N * [1, down, 1]
-            if kind in ("turf", "hang"):  # out of the card is away from the middle of the rim/plateau it is part of
-                h_, v_ = solid.uv_axes(dp, du)
-                side = np.cross(h_, v_)
-                away = dp.reshape(-1, 3).mean(0) - rim_centre
-                if kind == "hang":
-                    pts_ = hang_pts.get(top_pat)
-                    cen_ = dp.reshape(-1, 3).mean(0)
-                    near = pts_[np.abs(pts_ - cen_).max(1) < 350] if pts_ is not None and len(pts_) else ()
-                    if not len(near) and pts_ is not None and len(pts_):
-                        d2 = ((pts_ - cen_) ** 2).sum(1)
-                        near = pts_[np.argsort(d2)[:8]]
-                    away = cen_ - near.mean(0) if len(near) else side
-                flat = kind == "turf" and abs(side[1]) > 0.7 * np.linalg.norm(side)  # painted on the ground: the lip stands up
-                if (side[1] < 0) if flat else side[[0, 2]] @ away[[0, 2]] < 0:
+            if kind == "hang":
+                side = np.cross(*solid.uv_axes(dp, du))
+                pts_ = hang_pts.get(top_pat)
+                cen_ = dp.reshape(-1, 3).mean(0)
+                near = pts_[np.abs(pts_ - cen_).max(1) < 350] if pts_ is not None and len(pts_) else ()
+                if not len(near) and pts_ is not None and len(pts_):
+                    d2 = ((pts_ - cen_) ** 2).sum(1)
+                    near = pts_[np.argsort(d2)[:8]]
+                away = cen_ - near.mean(0) if len(near) else side
+                if side[[0, 2]] @ away[[0, 2]] < 0:
                     Q[:, 2] *= -1
                     N = N * [1, 1, -1]
         else:  # lip: rail up top, a panel with lit channels where the paint has its see-through slot
@@ -2294,6 +2284,20 @@ for label in sorted(tex_hash):
         place_static("moss_" + label.rsplit("/", 1)[1], p, n, np.zeros((len(p), 2)), c, MAT_ID.get("d_moss", MAT_ID["prop"]))
 
 edge_paint = {}
+if "bank" in LEVEL:
+    label = LEVEL["bank"]
+    # The island shore runs left to right. Its wall shares the lawn's exact top edge.
+    rim = sorted({tuple(v) for face, uv in game_faces(lambda l: l == label)
+                  for v, (_, t) in zip(face, uv) if t > 0.99})
+    p, n, c = props3d.bank(np.array(rim))
+    place_static("bank", p, n, np.zeros((len(p), 2)), c, MAT_ID["d_moss"])
+    # Preserve the orange shading by height without the repeating painted teeth.
+    rgba = game_rgba(label)
+    rgba[:] = rgba.mean(axis=1, keepdims=True)
+    put_tex("bank", dds.mips(rgba), b"DXT1")
+    MATS["bank"] = ("bank", False, OPAQUE, 0, 0.0, (1, 1, 1), 0.9, 0, 0)
+    MAT_ID["bank"] = edge_paint[tex_hash[label]] = len(MAT_ID)
+
 if LEVEL.get("painted_edges"):
     edge_cfg = LEVEL["painted_edges"]
     edge_faces = collections.defaultdict(list)
@@ -2391,7 +2395,7 @@ for pats, kind in LEVEL.get("clusters", ()):  # cards that together draw one tre
         items += [(k, d, tuple(x[i] for x in t)) for i in solid.islands(t[0])] if solid._identity(d[1]) else [(k, d, t)]
     def fits(t, size):  # standing or leaning cards of the usual size: the same paint also lies on the ground or spans a hill (a rim runs any length)
         n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
-        return len(t) and np.abs(n[:, 1]).sum() < (0.5 if kind == "icicles" else CARD_UP_SHARE.get(kind, 0.85)) * np.linalg.norm(n, axis=1).sum() and (kind == "turf" or np.ptp(t.reshape(-1, 3), 0).max() < 3 * size)
+        return len(t) and np.abs(n[:, 1]).sum() < (0.5 if kind == "icicles" else CARD_UP_SHARE.get(kind, 0.85)) * np.linalg.norm(n, axis=1).sum() and np.ptp(t.reshape(-1, 3), 0).max() < 3 * size
     size_ = np.median([np.ptp(it[2][0].reshape(-1, 3), 0).max() for it in items]) if items else 0
     if LEVEL.get("card_paint"):
         for l in set(labs_.values()):
@@ -2400,7 +2404,6 @@ for pats, kind in LEVEL.get("clusters", ()):  # cards that together draw one tre
     left = [it for it in items if not (fits(it[2][0], size_) and rebuildable(kind, it[2]))]
     items = [it for it in items if fits(it[2][0], size_) and rebuildable(kind, it[2])]
     items.sort(key=lambda it: -np.ptp(it[2][0].reshape(-1, 3), 0).max())
-    rim_centre = np.concatenate([it[2][0].reshape(-1, 3) for it in items]).mean(0) if items else np.zeros(3)
     groups = []  # biggest first: each card joins the first seed it stands within, so a forest doesn't chain into one tree
     for it in items:
         q = it[2][0].reshape(-1, 3)

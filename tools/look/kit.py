@@ -473,7 +473,7 @@ def mat_dirt(tint=None, scale=1.0, amount=0.35):
 
 # ---- optional CC0 texture sets (asset library). USE_ASSETS switches them in. --------
 USE_ASSETS = False
-ASSET_LIB = Path.home() / "Projects/personal-games/asset-library"
+ASSET_LIB = Path(__file__).resolve().parents[3] / "asset-library"
 TEXSETS = {  # name -> (folder, colour, height, ao)
     "rocky_trail": ("polyhaven/ph-rocky_trail_02/content", "rocky_trail_02_diff_2k.jpg", "rocky_trail_02_disp_2k.jpg", "rocky_trail_02_ao_2k.jpg"),
     "red_brick": ("polyhaven/ph-red_brick/content", "red_brick_diff_2k.jpg", "red_brick_disp_2k.jpg", "red_brick_ao_2k.jpg"),

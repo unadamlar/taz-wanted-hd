@@ -84,9 +84,9 @@ void settings_load(void)
     settings.tests = GetPrivateProfileIntA("taz-hd", "tests", 0, INI); // the test rig's trigger files (screenshot.c, capture.c)
     GetPrivateProfileStringA("taz-hd", "taz_style", "current", res, sizeof res, INI);
     settings.taz_style = style_index(res);
-    GetPrivateProfileStringA("taz-hd", "menu_text_speed", "3", res, sizeof res, INI);
+    GetPrivateProfileStringA("taz-hd", "menu_text_speed", "1", res, sizeof res, INI);
     settings.menu_speed = (float)atof(res);
-    if (settings.menu_speed < 0.25f || settings.menu_speed > 8.0f) settings.menu_speed = 3.0f;
+    if (settings.menu_speed < 0.25f || settings.menu_speed > 8.0f) settings.menu_speed = 1.0f;
     GetPrivateProfileStringA("taz-hd", "resolution", "auto", res, sizeof res, INI);
     UINT w, h;
     if (settings_resolution(res, &w, &h)) write_resolution(w, h); // taz.dat, where the game reads it
@@ -122,7 +122,7 @@ static struct item items[] = {
     { "Controls", "Keys, mouse look and layout", "keys", "", { "" }, 0, 0, FRONT },
     { "Mouse Look", "Camera speed when turning with the mouse", "mouse_sensitivity", "5", { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }, 11, 0, PAUSE | KEYS },
     { "Aim Assist", "Last boss: a spit close to Mecha-Tweety goes straight at him", "aim_assist", "0", { "0", "1" }, 2, 0, KEYS },
-    { "Menu Text Speed", "How fast menu text slides in. 1x is the original speed", "menu_text_speed", "3", { "1", "2", "3", "4" }, 4, 0, FRONT },
+    { "Menu Text Speed", "How fast menu text slides in. 1x is the original speed", "menu_text_speed", "1", { "1", "2", "3", "4" }, 4, 0, FRONT },
 };
 
 static char resolutions[11][16];

@@ -66,7 +66,7 @@ him as he is.
 - An Xbox-style gamepad works as soon as it is plugged in, with the camera on the right stick. No
   need for the 2002 config tool.
 - Quicksave (F5) and quickload (F9) anywhere in a level.
-- Menu text slides in about four times faster.
+- Menu text uses the original speed by default. Choose 1× to 4× in Game Options.
 - F11 flips between the original graphics and the new ones while you play.
 
 <sub>How these were taken: in the game, with the mod. Original is everything the mod adds turned
