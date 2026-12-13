@@ -624,3 +624,28 @@ float4 ps_char(CharIn i) : COLOR
     c += CHAR_STYLE.w * gloss * sh * saturate(1 - dot(tex.rgb, 0.45)) * (SUN_COL.rgb + CHAR_FILL.rgb);       // on dark paint: eyes, nose
     return float4(to_gamma(c), saturate(tex.a * col.a * CHARK.z));
 }
+
+// Opening story sets share the game's painted light, but have no baked Remaster light maps.
+float4 ps_scenery(V2P i) : COLOR
+{
+    float4 paint = tex2D(BASE, i.uv);
+    float3 c = paint.rgb * i.c.rgb * 2;
+    float3 painted = saturate(c);
+    float3 v = normalize(EYE.xyz - i.wp.xyz);
+    float3 n = i.n * rsqrt(max(dot(i.n, i.n), 0.0001));
+    float key = saturate(dot(n, float3(-0.49, 0.80, -0.35)));
+    float rim = pow(1 - saturate(abs(dot(n, v))), 4);
+    float sky = saturate(n.y * 0.5 + 0.5);
+    float3 light = lerp(float3(0.74, 0.78, 0.9), float3(1.09, 1.04, 0.94), key);
+    c = c * light + sqrt(saturate(c)) * float3(0.10, 0.16, 0.24) * (0.32 + rim * sky);
+    // A soft shoulder keeps the pale paving and snow from clipping.
+    float3 excess = max(c - 0.72, 0);
+    c -= excess * excess / (excess + 0.42);
+    // Let distant hills and buildings recede behind the action.
+    c = lerp(c, float3(0.39, 0.60, 0.87), 0.36 * smoothstep(1400, 10500, i.wp.w));
+    // Keep lit windows and signs bright through shade and haze.
+    float peak = max(painted.r, max(painted.g, painted.b));
+    float neon = smoothstep(0.82, 1, peak) * smoothstep(0.25, 0.65, peak - min(painted.r, min(painted.g, painted.b)));
+    c = lerp(c, painted, neon);
+    return float4(c, paint.a * i.c.a);
+}

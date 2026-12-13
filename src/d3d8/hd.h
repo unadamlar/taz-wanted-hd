@@ -23,7 +23,8 @@ void hd_rebind(hd_dev d, int on_bb);    // the game set a target: the back buffe
 int hd_redirected(void);
 int hd_post_done(void);
 void hd_post(hd_dev d);                 // resolve, bloom, tone map to the back buffer
-void hd_story(hd_dev d);
+int hd_scenery(hd_dev d, const float *world);
+void hd_story(hd_dev d, int opening);
 void hd_frame_end(hd_dev d);
 void hd_set_paused(int on);             // the level goes soft and dim behind the pause menu
 

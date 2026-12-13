@@ -145,3 +145,30 @@ float4 ps_story(Quad i) : COLOR
     float l = dot(c, float3(0.2126, 0.7152, 0.0722));
     return float4(saturate(lerp(l, c, 1.12)), 1);
 }
+
+// Extract light before blurring so fine neon survives against the dark city.
+float3 highlight(float2 uv)
+{
+    float3 c = tex2D(SRC, uv).rgb;
+    float peak = max(c.r, max(c.g, c.b));
+    return c * smoothstep(0.64, 1, peak) * (1 - 0.78 * min(c.r, min(c.g, c.b)));
+}
+
+float4 ps_highlights(Quad i) : COLOR
+{
+    float2 t = TEXEL_SRC.xy;
+    return float4((highlight(i.uv + t) + highlight(i.uv - t)
+                 + highlight(i.uv + float2(t.x, -t.y)) + highlight(i.uv - float2(t.x, -t.y))) * 0.25, 1);
+}
+
+float4 ps_opening(Quad i) : COLOR
+{
+    float3 c = ps_story(i).rgb;
+    float2 t = TEXEL_SRC.xy * 7;
+    float3 glow = (tex2D(SRC2, i.uv + t).rgb + tex2D(SRC2, i.uv - t).rgb
+                 + tex2D(SRC2, i.uv + float2(t.x, -t.y)).rgb + tex2D(SRC2, i.uv - float2(t.x, -t.y)).rgb) * 0.25;
+    // Give neon some spill on black walls without whitening the ink around eyes.
+    float colour = max(glow.r, max(glow.g, glow.b)) - min(glow.r, min(glow.g, glow.b));
+    float spill = max(smoothstep(0, 0.16, max(c.r, max(c.g, c.b))), smoothstep(0.06, 0.4, colour));
+    return float4(c + glow * (1 - c) * 0.55 * spill, 1);
+}

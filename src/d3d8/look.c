@@ -421,6 +421,14 @@ void look_after_draw(IDirect3DDevice8 *dev)
     hd_sprite_restore(d3d9_device(dev)); // before the game sets the next draw's texture or blend state
 }
 
+static void world_rows(IDirect3DDevice8 *dev, float rows[3][4])
+{
+    float w[4][4];
+    IDirect3DDevice8_GetTransform(dev, D3DTS_WORLD, (D3DMATRIX *)w);
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 4; j++) rows[i][j] = w[j][i];
+}
+
 // A game draw with a solid replacement: drawn at the game's own transform, so it follows whatever the game does.
 static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT start, UINT count)
 {
@@ -444,10 +452,8 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
     IDirect3DVertexBuffer8_Release(vb);
     int proto = ok ? hd_solid_proto(key, tex) : -1;
     if (proto < 0) return 0;
-    float w[4][4], rows[3][4];
-    IDirect3DDevice8_GetTransform(dev, D3DTS_WORLD, (D3DMATRIX *)w);
-    for (int i = 0; i < 3; i++)
-        for (int j = 0; j < 4; j++) rows[i][j] = w[j][i];
+    float rows[3][4];
+    world_rows(dev, rows);
     if (!hd_solid_claim(proto, rows[0])) return 1;
     merge_flush(dev);
     if (hd_prepass_needed()) prepass(dev);
@@ -637,10 +643,8 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     IDirect3DDevice8_GetTextureStageState(dev, 1, D3DTSS_COLOROP, &op1);
     IDirect3DDevice8_GetTextureStageState(dev, 0, D3DTSS_TEXTURETRANSFORMFLAGS, &tt);
     if (op0 != D3DTOP_MODULATE2X || a1 != D3DTA_TEXTURE || op1 != D3DTOP_DISABLE || !textures_bound(0) || tt) return quick_restore(dev), 0;
-    float w[4][4], rows[3][4];
-    IDirect3DDevice8_GetTransform(dev, D3DTS_WORLD, (D3DMATRIX *)w);
-    for (int i = 0; i < 3; i++)
-        for (int j = 0; j < 4; j++) rows[i][j] = w[j][i];
+    float rows[3][4];
+    world_rows(dev, rows);
     if (loaded_scene == PLANET_LOOK && hd_live_door_shadows()) planet_door_shadow(dev, raw, type, start, count, rows[0]);
     if (attached) {
         quick_restore(dev);
@@ -711,13 +715,37 @@ const void *look_ribbon(D3DPRIMITIVETYPE type, UINT *count, const void *data, UI
     return out;
 }
 
+// Scene zero also hosts the logos and language screen.
+static int opening(void) { return settings.exe_known && SCENE == 0 && cutscene_playing(); }
+
+static int scenery(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE type, UINT start, UINT count)
+{
+    DWORD vs, op, second, blend, transform;
+    IDirect3DDevice8_GetVertexShader(dev, &vs);
+    if (vs != 0x152 || !textures_bound(0) || !merge_on_backbuffer() || merge_is_2d(dev) || !opening()) return 0;
+    IDirect3DDevice8_GetRenderState(dev, D3DRS_ALPHABLENDENABLE, &blend);
+    IDirect3DDevice8_GetTextureStageState(dev, 0, D3DTSS_COLOROP, &op);
+    IDirect3DDevice8_GetTextureStageState(dev, 1, D3DTSS_COLOROP, &second);
+    IDirect3DDevice8_GetTextureStageState(dev, 0, D3DTSS_TEXTURETRANSFORMFLAGS, &transform);
+    if (blend || op != D3DTOP_MODULATE2X || second != D3DTOP_DISABLE || transform) return 0;
+    float rows[3][4];
+    world_rows(dev, rows);
+    if (!hd_scenery(d3d9_device(dev), rows[0])) return 0;
+    draw_real(dev, type, start, count);
+    hd_world_quick_end(d3d9_device(dev));
+    IDirect3DDevice8_SetVertexShader(dev, vs);
+    return 1;
+}
+
 // Before each game draw. Returns 1 to skip it.
 int look_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT start, UINT count)
 {
     stat_game++;
     DWORD vs = 0;
     if (quick_bound && (api || !remaster() || (IDirect3DDevice8_GetVertexShader(dev, &vs), vs != 0x152))) quick_restore(dev);
-    if (!remaster()) return 0;
+    if (!remaster()) {
+        return !api && level && !suspended && settings.exe_known && SCENE == 0 && scenery(dev, type, start, count);
+    }
     UINT64 t0 = ticks();
     int result = draw4(dev, api, type, start, count);
     m.look += ticks() - t0;
@@ -799,7 +827,7 @@ void look_frame(IDirect3DDevice8 *dev)
     struct IDirect3DDevice9 *d = d3d9_device(dev);
     if (level) read_camera(), hd_frame_end(d);
     if (hd_loaded() && (scene != loaded_scene || !level)) hd_unload(), merge_reset(), loaded_scene = -1;
-    if (level && !suspended && !hd_loaded()) hd_story(d);
+    if (level && !suspended && !hd_loaded()) hd_story(d, opening());
     if (level && !hd_loaded() && scene >= 1 && (scene != loaded_scene || hd_lost())) {
         loaded_scene = scene; // tried once per scene: scenes without data use the shared grade
         // Planet X's data is where it sits in the Taz hub

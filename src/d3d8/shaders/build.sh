@@ -40,6 +40,7 @@ c scene.hlsl ps_depth ps_3_0 ps_depth
 c scene.hlsl ps_shadow_depth ps_3_0 ps_shadow_depth
 c scene.hlsl ps_char_depth ps_3_0 ps_char_depth
 c scene.hlsl ps_world ps_3_0 ps_world
+c scene.hlsl ps_scenery ps_3_0 ps_scenery
 c scene.hlsl ps_world ps_3_0 ps_world_mat MATERIAL
 c scene.hlsl ps_world ps_3_0 ps_world_mat2 MATERIAL MATERIAL2
 c scene.hlsl ps_inst ps_3_0 ps_inst
@@ -60,6 +61,8 @@ c post.hlsl ps_down ps_3_0 ps_down
 c post.hlsl ps_up ps_3_0 ps_up
 c post.hlsl ps_final ps_3_0 ps_final
 c post.hlsl ps_story ps_3_0 ps_story
+c post.hlsl ps_highlights ps_3_0 ps_highlights
+c post.hlsl ps_opening ps_3_0 ps_opening
 c post.hlsl ps_ao ps_3_0 ps_ao
 c post.hlsl ps_ao_blur ps_3_0 ps_ao_blur
 c post.hlsl ps_ao_up ps_3_0 ps_ao_up
