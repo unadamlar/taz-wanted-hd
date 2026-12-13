@@ -33,43 +33,47 @@ def rod(a, b, r, colour):
 
 
 def television():
-    # Keep the animated glass quad. The bezel follows its taper, the dials stand proud of it.
-    yield box((0, 0, 88), (307, 218, 172), 22, '50568b')
-    yield box((0, 0, 12), (311, 221, 22), 10, '989fdd')
-    yield box((0, 0, 8), (299, 210, 14), 6, '343764')
-    yield box((105, 0, -6), (85, 198, 13), 6, '6876b7')
-    for y, r in [(49, 18), (-3, 21), (-48, 11)]:
-        yield stud((108, y, -15), r + 4, 8, '292847')
-        yield stud((108, y, -22), r, 12, '9faadc')
-        yield stud((108, y, -29), r - 3, 3, 'e2e4ff')
-        p, n, c = box((0, 0, 0), (r * 1.35, 4, 5), 1.6, '66649c')
-        a = -.65 if y < 0 else .45
-        turn = np.array([[np.cos(a), np.sin(a), 0], [-np.sin(a), np.cos(a), 0], [0, 0, 1]])
-        yield p @ turn + [108, y, -32], n @ turn, c
-    for y in range(-89, -71, 6):
-        yield box((107, y, -13), (40, 3, 4), 1, '292847')
+    # Front width tapers from 294.67 to 210.47 over the animated face's 206.65 height.
+    yield box((0, 0, 89), (300, 214, 172), 20, '525ec0')
+    yield box((0, 0, 11), (308, 218, 20), 8, '8495f4')
     for x in (-97, 97):
         for z in (38, 135):
-            yield rod((x, -98, z), (x * 1.15, -208, z), (13, 7), '69432e')
+            yield rod((x, -98, z), (x * 1.15, -208, z), (13, 7), 'f1bb70')
             yield stud((x * 1.15, -206, z), 9, 6, '292746', (0, 1, 0))
-    yield stud((0, 111, 92), 31, 14, '2e3057', (0, 1, 0))
+    yield stud((0, 111, 92), 31, 14, '27348e', (0, 1, 0))
     for sign in (-1, 1):
         tip = (sign * 93, 251, 92)
-        yield rod((0, 114, 92), tip, (5, 3), '818ac1')
-        yield stud(tip, 9, 10, '3c4074')
+        yield rod((0, 114, 92), tip, (5, 3), '394698')
+        yield stud(tip, 9, 10, '26327f')
     for i in range(7):
         yield box((150, 33 - i * 11, 89), (12, 6, 79), 2, '232444')
 
 
+def dials():
+    # The three painted centres lie on the top-right triangle of tv01.gif.
+    # Map the 384px reference to the three corners in cabinet space.
+    uv = np.array([[0, 0, 1], [1, 0, 1], [.878788, .989899, 1]])
+    face = np.array([[-147.33, 103.32], [147.33, 103.32], [105.24, -103.32]])
+    to_face = np.linalg.solve(uv, face)
+    for u, v, r, a in [(309, 113, 22, .45), (300, 180, 30, -1.05), (305, 237, 17, -.48)]:
+        turn = np.array([[np.cos(a), np.sin(a), 0], [-np.sin(a), np.cos(a), 0], [0, 0, 1]])
+        for p, n, c in (stud((0, 0, -2), r, 5, '202364'),
+                        stud((0, 0, -6), r * .78, 4, 'b1b8ea'),
+                        box((0, 0, -9), (r * 1.55, r * .48, 4), 1.8, 'f8faff')):
+            p, n = p @ turn, n @ turn
+            p[:, :2] = ((p[:, :2] * [1, -1] + [u, v]) / 384) @ to_face[:2] + to_face[2]
+            yield p, n, c
+
+
 def acme():
-    yield box((0, 0, 0), (164, 151, 164), 9, 'ac181b')
+    yield box((0, 0, 0), (164, 151, 164), 9, 'ed0811')
     for y in (-74, 74):
-        yield box((0, y, 0), (180, 17, 180), 5, 'e83220')
+        yield box((0, y, 0), (180, 17, 180), 5, 'ff2410')
     for x in (-75, 75):
-        yield box((x, 0, -80), (13, 135, 14), 4, 'eb3824')
+        yield box((x, 0, -80), (13, 135, 14), 4, 'ff3018')
         for y in (-56, 56):
             yield stud((x, y, -89), 5, 5, 'ffe271')
-    yield box((0, 0, -83), (130, 77, 9), 4, '55161b')
+    yield box((0, 0, -83), (130, 77, 9), 4, '9e0a13')
     yield stud((0, 86, 0), 31, 10, '461e25', (0, 1, 0))
     yield stud((0, 92, 0), 23, 6, 'f8ba46', (0, 1, 0))
 
@@ -85,17 +89,17 @@ def handle():
 
 
 def cabinet():
-    yield box((0, 65, 0), (204, 119, 204), 9, '914920')
-    for y, w, h, c in [(8, 217, 19, '693321'), (20, 210, 6, 'f1b84b'), (114, 214, 8, 'e8a43c'),
-                       (124, 226, 14, '75371e')]:
+    yield box((0, 65, 0), (204, 119, 204), 9, 'f9bc59')
+    for y, w, h, c in [(8, 217, 19, 'c48230'), (20, 210, 6, 'f1b84b'), (114, 214, 8, 'e8a43c'),
+                       (124, 226, 14, 'b67327')]:
         yield box((0, y, 0), (w, h, w), h * .38, c)
     for side in (-1, 1):
-        yield box((0, 67, side * 102), (161, 67, 9), 4, 'c57532')
-        yield box((side * 102, 67, 0), (9, 67, 161), 4, '502431')
+        yield box((0, 67, side * 102), (161, 67, 9), 4, 'ffda80')
+        yield box((side * 102, 67, 0), (9, 67, 161), 4, 'bb7529')
         for i in range(-3, 4):
-            yield box((side * 108, 67, i * 19), (8, 67 - i*i*3, 9), 3, 'f8ba42')
+            yield box((side * 108, 67, i * 19), (8, 67 - i*i*3, 9), 3, 'ffd455')
         for z in (-94, 94):
-            yield rod((side * 94, 20, z), (side * 94, 115, z), 12, 'f2b83b')
+            yield rod((side * 94, 20, z), (side * 94, 115, z), 12, 'ffb618')
     yield stud((0, 132, 0), 100, 5, '292139', (0, 1, 0))
     yield stud((-6, 142, 1), 4, 22, 'ffd45d', (0, 1, 0))
 
@@ -107,14 +111,15 @@ def horn():
     rings = [(20, 24, 'a3440e'), (-28, 38, 'cb6c0d'), (-65, 61, 'eb9010'), (-96, 95, 'ffb916'),
              (-111, 126, 'ffd14c'), (-114, 145, 'e79317'), (-117, 150, 'fff190'), (-123, 151, 'ffda42'),
              (-128, 147, 'f7a519'), (-128, 141, 'd9790b'), (-122, 135, 'ffe569'), (-115, 115, 'ffd032'),
-             (-106, 93, 'ffbb12'), (-93, 71, 'f09b12'), (-75, 51, 'd9770b'), (-54, 35, 'a4490b'),
-             (-32, 23, '672813'), (-29, 0, '361624')]
+             (-106, 93, 'ffda28'), (-93, 71, 'ffc40c'), (-75, 51, 'ffa807'), (-54, 35, 'f78a07'),
+             (-32, 23, 'dc6708'), (-29, 0, 'b94604')]
     grid = np.array([[x, 232, 0] + r * radial for x, r, _ in rings])
     grid[:, :, 0] -= (grid[:, :, 1] - 232) * .08
     colours = np.array([rgb(c) for _, _, c in rings])[:, None, :] * (0.94 + .06*np.cos(10*a) + .13*np.maximum(0, np.cos(a-2.2))**12)[None, :, None]
     # Raised fluting catches light on the brass, narrowing into the throat.
     grid[10:16] += (1.7 * np.cos(10*a))[None, :, None] * radial
-    yield _sheet(grid, colours * [1.29, 1.21, 1], wrap=True)
+    colours[10:12] += np.maximum(0, np.cos(a))[:, None]**5 * [.25, .23, .6]
+    yield _sheet(grid, colours, wrap=True)
     for k in range(0, 80, 8):
         path = grid[10:16, k].copy()
         path[:, 0] -= 1
@@ -133,11 +138,11 @@ def horn():
 def model(builder, paint, label):
     p, n, c = (np.concatenate(t) for t in zip(*builder()))
     if builder == television:
-        scale = np.clip(1 + .0013 * p[:, 1], .86, 1.14)
-        p[:, 0] *= scale * .86
-        p[:, 2] += 13 - .11 * np.clip(p[:, 1], -103, 103)
-        basis = np.array([[.455, 0, -.891], [0, 1, 0], [.891, 0, .455]])
-        p, n = p @ basis + [-347, -446, -485], n @ basis
+        p[:, 0] *= (252.57 + .408 * np.clip(p[:, 1], -103.323, 103.323)) / 294.67
+        p, n, c = (np.concatenate(t) for t in zip((p, n, c), *dials()))
+        p[:, 2] += 11.11 - .1075 * np.clip(p[:, 1], -103.323, 103.323)
+        basis = np.array([[.454056, 0, -.890973], [0, 1, 0], [.890973, 0, .454056]])
+        p, n = p @ basis + [-350.09, -445.972, -486.036], n @ basis
     u, m = np.zeros((len(p), 2)), np.full(len(p), paint)
     if builder == acme:
         quad = np.array([[-1, 1], [1, 1], [-1, -1], [1, 1], [1, -1], [-1, -1]])

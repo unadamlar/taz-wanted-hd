@@ -1751,7 +1751,10 @@ def bevel_prop(triangles, width):
 
 if args.level == "frontend":
     import frontend
-    tv = frontend.model(frontend.television, MAT_ID["prop"], None)
+    menu_tint = (1.65, 1.65, 1.65)
+    MATS["menu_paint"] = (*MATS["prop"][:5], menu_tint, *MATS["prop"][6:])
+    paint = MAT_ID["menu_paint"] = len(MAT_ID)
+    tv = frontend.model(frontend.television, paint, None)
     place.append((add_proto("television", *tv), None))
     # Keep the animated glass, turntable, needle and crank. Group other pieces by their own moving pivots.
     parts = {"plungerboxacme": frontend.acme, "plungerchrome": frontend.handle,
@@ -1760,8 +1763,8 @@ if args.level == "frontend":
     draws = solid.capture(captures, anchors, anchors)
     pivots = {w: anchors[h] for h, w, *_ in draws if h in anchors}
     for build in parts.values():
-        label = solid_mat("frontend/textures/plungerboxacme") if build == frontend.acme else None
-        pi = add_proto(build.__name__, *frontend.model(build, MAT_ID["prop"], label))
+        label = solid_mat("frontend/textures/plungerboxacme", menu_tint) if build == frontend.acme else None
+        pi = add_proto(build.__name__, *frontend.model(build, paint, label))
         for h, w, kind, count, v in draws:
             if pivots.get(w) != build:
                 continue
