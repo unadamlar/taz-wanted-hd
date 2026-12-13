@@ -2377,7 +2377,7 @@ if args.level in ("icedome", "grandc", "westhub"):
     snowy = args.level == "icedome"
     prefixes = ("snowentrance", "snowtile") if snowy else ("wwrock", "sand", "road_b17", "road_single_lane", "road_junct_line")
     faces = game_faces(lambda l: l.rsplit("/", 1)[-1].startswith(prefixes), with_labels=True, original_names=True, static_only=True)
-    verge = props3d.verge(faces, snowy)
+    verge = props3d.hedge(faces) if snowy else props3d.verge(faces)
     if verge is not None:
         p, n, c = verge
         place_static("verge", p, n, np.zeros((len(p), 2)), c, MAT_ID["prop"])
@@ -2397,6 +2397,8 @@ if LEVEL.get("painted_edges"):
             continue
         rgba, field, colour = art
         name = "edge_" + label.rsplit("/", 1)[1]
+        if label.startswith("icedome/textures/snowentrance"):
+            rgba[..., :3] = (0.09, 0.32, 0.18)
         alpha = (rgba[..., 3] < 0.99).any()
         put_tex(name, dds.mips(rgba, cut=0.5 if alpha else None), b"DXT5" if alpha else b"DXT1")
         MATS[name] = (name, False, OPAQUE, 0, 0.0, (1, 1, 1), 0.9, 0, 0)

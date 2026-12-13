@@ -983,12 +983,68 @@ def hang_moss(colour, xs, depth, rng):
     return _faces(*zip(*parts))
 
 
-def verge(faces, snow):
-    """Follow the foot of the cliff along the sandy shoulder, and the snowy upper edge of hedges."""
+def hedge(faces):
+    """Cover the entrance walls with rounded foliage. Shared edges with the snowfield carry one continuous lip."""
+    rng = np.random.default_rng(128)
+    tops, walls, parts = set(), set(), []
+    up = np.array([0., 1., 0.])
+    angle = np.linspace(0, 2 * np.pi, 9)
+    ring = np.c_[np.sin(angle), np.zeros_like(angle), np.cos(angle)]
+    for p, uv, label in faces:
+        wall = "snowentrance" in label
+        for a, b in zip(p, np.roll(p, 1, axis=0)):
+            if not wall or (a[1] + b[1]) / 2 > p[:, 1].mean():
+                (walls if wall else tops).add(tuple(sorted((tuple(a.round(1)), tuple(b.round(1))))))
+        if not wall:
+            continue
+        # The lower skirt and the strip under the overhang stay in shade.
+        a, b, c = p
+        area = np.linalg.norm(np.cross(b - a, c - a)) / 2
+        for weights in rng.dirichlet((1, 1, 1), int(area / 640)):
+            v = weights @ np.array(uv)[:, 1]
+            if v > 0.77:
+                continue
+            centre = weights @ p
+            r = rng.uniform(22, 36)
+            tint = np.array([0.19, 0.54, 0.30]) * rng.uniform(0.82, 1.16)
+            tint *= np.interp(v, [0, 0.34, 0.56, 0.77], [0.60, 1, 1, 0.56])
+            profile = [(0, -0.75), (0.85, -0.42), (1, 0), (0.79, 0.48), (0, 0.82)]
+            grid = np.array([centre + r * (w * ring + h * up) for w, h in profile])
+            q, n, col = _sheet(grid[:, ::-1], tint, wrap=True)
+            parts.append((q, n, col * (0.88 + 0.12 * n[:, 1:2])))
+    for edge in sorted(walls & tops):
+        a, b = np.array(edge)
+        length = np.linalg.norm(b - a)
+        if length < 10 or abs(a[1] - b[1]) > length * 0.58:
+            continue
+        t = np.linspace(0, 1, 2 + int(length / 15))
+        path = a + t[:, None] * (b - a)
+        x, _, z = path.T
+        radius = 40 + 4 * np.sin(x / 46 + z / 32) + 3 * np.cos(z / 17 - x / 22)
+        path[:, 1] += 14 - radius
+        # Round the ends so the snow wraps around corners without open seams.
+        axis = (b - a) / length
+        side = np.cross(up, axis)
+        side /= np.linalg.norm(side)
+        theta = np.linspace(0, 2 * np.pi, 17)[:, None]
+        section = np.cos(theta) * side + np.sin(theta) * up
+        cap = np.linspace(np.pi / 2, 0, 5)[:-1, None, None]
+        offset = np.sin(cap) * axis
+        ends = np.cos(cap) * section
+        grid = np.concatenate([path[0] + radius[0] * (ends - offset),
+                               path[:, None] + radius[:, None, None] * section,
+                               path[-1] + radius[-1] * (ends + offset)[::-1]])
+        q, n, _ = _sheet(grid[:, ::-1], 1, wrap=True)
+        parts.append((q, n, np.array([0.97, 0.99, 1]) - np.maximum(-n[:, 1:2], 0) * [0.24, 0.16, 0.07]))
+    return _faces(*zip(*parts))
+
+
+def verge(faces):
+    """Follow the foot of the cliff along the sandy shoulder."""
     rng = np.random.default_rng(128)
     flat, walls = set(), {}
     for p, uv, label in faces:
-        wall = 'snowentrance' in label if snow else 'wwrock' in label
+        wall = 'wwrock' in label
         for a, b in zip(p, np.roll(p, 1, axis=0)):
             key = tuple(sorted((tuple(a.round(1)), tuple(b.round(1)))))
             if wall:
@@ -996,50 +1052,31 @@ def verge(faces, snow):
             else:
                 flat.add(key)
 
-    # Round snow scallops, or low sandstone chips with a flattened crown.
     parts = []
-    az = np.linspace(0, 2 * np.pi, 9 if snow else 7)
+    az = np.linspace(0, 2 * np.pi, 7)
     for edge in sorted(flat.intersection(walls)):
         a, b = np.array(edge)
         mid = (a[1] + b[1]) / 2
-        if (walls[edge] < mid) != snow:
+        if walls[edge] < mid:
             continue
         length = np.linalg.norm(b - a)
         if length < 10 or abs(a[1] - b[1]) > length * 0.58:
             continue
-        count = int(np.ceil(length / (31 if snow else 108)))
+        count = int(np.ceil(length / 108))
         for j in range(count):
-            if not snow and rng.random() < 0.34:
+            if rng.random() < 0.34:
                 continue
             centre = a + (b - a) * (j + rng.uniform(0.3, 0.7)) / count
             for k in range(3):
-                if snow and k:
-                    along = (b - a) / length
-                    root = centre - [0, rng.uniform(20, 72), 0]
-                    for sign in (-1, 1):
-                        side = np.cross(along, [0, 1, 0]) * sign
-                        tilt = rng.uniform(-0.75, 0.75)
-                        axis = along * tilt + side * 0.52 - [0, 0.72, 0]
-                        axis /= np.linalg.norm(axis)
-                        cross = np.cross(side, axis)
-                        colour = (0.05, rng.uniform(0.35, 0.55), 0.08)
-                        parts.append(leaf(root, axis, cross / np.linalg.norm(cross), rng.uniform(42, 65),
-                                          rng.uniform(24, 42), colour, droop=0.1, steps=4))
-                    continue
-                if snow:
-                    r = rng.uniform(24, 35)
-                    offset = (0, -6, 0)
-                    colour = np.array([0.96, 0.99, 1])
-                else:
-                    r = rng.uniform(22, 47) if not k else rng.uniform(6, 21)
-                    offset = (0, 0, 0) if not k else (rng.uniform(-39, 39), -2, rng.uniform(-39, 39))
-                    colour = np.array([0.82, 0.45, 0.27]) * rng.uniform(0.78, 1.15)
+                r = rng.uniform(22, 47) if not k else rng.uniform(6, 21)
+                offset = (0, 0, 0) if not k else (rng.uniform(-39, 39), -2, rng.uniform(-39, 39))
+                colour = np.array([0.82, 0.45, 0.27]) * rng.uniform(0.78, 1.15)
                 height = r * rng.uniform(0.47, 0.74)
                 angle = az + rng.uniform(0, 2 * np.pi)
                 rim = np.c_[np.sin(angle), np.zeros_like(az), np.cos(angle)]
                 rim *= rng.uniform(0.78, 1.18, (len(az), 1))
                 rim[-1] = rim[0]
-                profile = [(0, -1), (0.85, -0.5), (1, 0), (0.8, 0.62), (0.46, 0.91), (0, 1)] if snow else [(0.8, -1), (1, 0), (0.61, 0.85), (0, 1)]
+                profile = [(0.8, -1), (1, 0), (0.61, 0.85), (0, 1)]
                 grid = np.array([centre + offset + rim * (r * w) + [0, h * height, 0] for w, h in profile])
                 p, n, c = _sheet(grid[:, ::-1], colour, wrap=True)
                 parts.append((p, n, c * (0.86 + 0.14 * n[:, 1:2])))
