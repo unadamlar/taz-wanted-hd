@@ -443,7 +443,8 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
     UINT stride = 0, n = type == D3DPT_TRIANGLESTRIP ? count + 2 : type == D3DPT_TRIANGLELIST ? count * 3 : 0;
     BYTE *v;
     UINT64 tex = textures_bound_hash(0);
-    if (api || !n || !hd_solid_texture(tex)) return 0;
+    int stall = loaded_scene == 0 && tex == 0x5933e075342c0f23ULL && n == 4;
+    if (api || !n || (!stall && !hd_solid_texture(tex))) return 0;
     // The side-on wall set passes overhead in the two wide shots.
     if (loaded_scene == 0 && tex == 0x5e917596a96c6d2bULL && real_view._33 < 0.9f) return 0;
     IDirect3DDevice8_GetVertexShader(dev, &fvf);
@@ -458,6 +459,7 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
         IDirect3DVertexBuffer8_Unlock(vb);
     }
     IDirect3DVertexBuffer8_Release(vb);
+    if (stall) return ok && key == 0x8dae187894be92dcULL; // duplicate floor travelling with the stall
     int proto = ok ? hd_solid_proto(key, tex) : -1;
     if (proto < 0) return 0;
     float rows[3][4];
@@ -804,7 +806,7 @@ static int look_scene(int scene)
 }
 
 // At Present: level and data, the characters' sun map, measurements.
-void look_frame(IDirect3DDevice8 *dev)
+int look_frame(IDirect3DDevice8 *dev)
 {
     FILE *f = settings.tests ? fopen("taz-hd\\look", "r") : NULL;
     if (f) {
@@ -863,6 +865,16 @@ void look_frame(IDirect3DDevice8 *dev)
         }
     }
     stat_world = stat_game = merge_stat_pieces = merge_stat_draws = 0;
+
+    // A cut between fixed cameras interpolates through empty space for one frame.
+    static D3DMATRIX last;
+    static int still;
+    int changed = memcmp(&last, &real_view, sizeof last) != 0;
+    int story = loaded_scene == 0 && remaster();
+    int hold = story && still >= 2 && changed;
+    still = story && !changed ? still + 1 : 0;
+    last = real_view;
+    return hold;
 }
 
 void look_present_ms(double ms)

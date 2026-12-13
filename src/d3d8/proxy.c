@@ -74,11 +74,12 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice8 *dev, CONST RECT *src, CONST
         start = now;
         frames = 0;
     }
+    int hold = 0;
     static int scene = -1;
     if (settings.exe_known && SCENE != scene) log_line("scene %d", scene = SCENE);
     if (!settings.passthrough) {
         video_frame(dev);
-        look_frame(dev);
+        hold = look_frame(dev);
         textures_frame();
         if (settings.exe_known) controls_frame();
         settings_frame();
@@ -91,7 +92,7 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice8 *dev, CONST RECT *src, CONST
     if (settings.fps_limit > 0) limit_frame_rate(settings.fps_limit);
     LARGE_INTEGER t0, t1, f;
     QueryPerformanceCounter(&t0);
-    HRESULT hr = real_Present(dev, src, dst, wnd, dirty);
+    HRESULT hr = hold ? D3D_OK : real_Present(dev, src, dst, wnd, dirty);
     QueryPerformanceCounter(&t1), QueryPerformanceFrequency(&f);
     look_present_ms((t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart);
     return hr;

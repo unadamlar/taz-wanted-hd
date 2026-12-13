@@ -88,7 +88,7 @@ static UINT ntexs;
 
 // Shaders, vertex declarations
 static IDirect3DVertexShader9 *v_world, *v_set, *v_inst, *v_water, *v_world_float, *v_wind, *v_grass, *v_world_z, *v_inst_z, *v_grass_z, *v_sky, *v_quad, *v_char_z, *v_prop;
-static IDirect3DPixelShader9 *p_space, *p_glass, *p_glass_frame, *p_depth, *p_world, *p_set, *p_mat, *p_mat2, *p_tiled, *p_inst, *p_card, *p_grass, *p_water, *p_sky, *p_char, *p_glow;
+static IDirect3DPixelShader9 *p_backdrop, *p_space, *p_glass, *p_glass_frame, *p_depth, *p_world, *p_set, *p_mat, *p_mat2, *p_tiled, *p_inst, *p_card, *p_grass, *p_water, *p_sky, *p_char, *p_glow;
 static IDirect3DPixelShader9 *p_shadow_depth, *p_char_depth;
 static IDirect3DPixelShader9 *p_bright, *p_down, *p_up, *p_final, *p_story, *p_ao, *p_blur, *p_ao_up;
 static IDirect3DPixelShader9 *p_zeppelin_field, *p_scenery, *p_highlights, *p_opening;
@@ -353,7 +353,7 @@ static int update_shaders(hd_dev d, int release_only)
 } while (0)
 #define VS(var, code) MAKE(Vertex, var, code)
 #define PS(var, code) MAKE(Pixel, var, code)
-    VS(v_set, vs_set); PS(p_set, ps_set);
+    VS(v_set, vs_set); PS(p_set, ps_set); PS(p_backdrop, ps_backdrop);
     VS(v_world, vs_world); VS(v_inst, vs_inst); VS(v_water, vs_water); VS(v_world_float, vs_world_float); VS(v_wind, vs_inst_wind); VS(v_grass, vs_grass);
     VS(v_world_z, vs_world_depth); VS(v_inst_z, vs_inst_depth); VS(v_grass_z, vs_grass_depth); VS(v_sky, vs_sky); VS(v_quad, vs_quad); VS(v_char_z, vs_char_depth); VS(v_prop, vs_prop);
     PS(p_depth, ps_depth); PS(p_world, ps_world); PS(p_mat, ps_world_mat); PS(p_mat2, ps_world_mat2); PS(p_tiled, ps_inst_tiled); PS(p_inst, ps_inst); PS(p_card, ps_card);
@@ -1721,6 +1721,15 @@ IDirect3DBaseTexture9 *hd_world_quick(hd_dev d, const float *world, unsigned lon
     IDirect3DDevice9_SetVertexDeclaration(d, d_world);
     IDirect3DDevice9_SetVertexShader(d, scene_no == 0 ? v_set : v_world);
     IDirect3DBaseTexture9 *art = world_material(d, hash), *base = NULL;
+    if (scene_no == 0) {
+        // Painted skies receive neither cast shadows nor lighting from the foreground sets.
+        int sky = hash == 0x093ea1449ce33e1fULL, snow = hash == 0xcca84d6574779a09ULL, hills = hash == 0x26db8b2ab759b8e9ULL;
+        if (sky || snow || hills) {
+            IDirect3DDevice9_SetPixelShader(d, p_backdrop);
+            IDirect3DDevice9_SetPixelShaderConstantF(d, 26, ((float[4]){ snow, hills }), 1);
+        }
+        IDirect3DDevice9_SetVertexShaderConstantF(d, 16, ((float[4]){ sky || hills ? 1.18f : 1, hills ? 1.12f : 1 }), 1);
+    }
     if (paint && art && SUCCEEDED(IDirect3DDevice9_GetTexture(d, 0, &base)) && base)
         IDirect3DDevice9_SetTexture(d, 0, art);
     return base;

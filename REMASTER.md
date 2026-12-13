@@ -26,6 +26,10 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
   The opening story uses scene00 during active scene-zero cutscene playback. To build it run
   `python3 tools/look/opening.py <look-folder>` after scenes 03, 04 and 08. Full packaging
   builds it if absent. The props follow the moving sets and the materials use local coordinates.
+  Rebuild scene00 with the DLL when changing the flower anchors or grass masks.
+  For cut checks, record the output of the game window. The opening sometimes draws one
+  frame between two fixed cameras, exposing the other sets. Remaster holds the previous
+  picture for that frame, after the screenshot hook runs.
   Without the pack the opening keeps its lighter scenery and glow pass.
   Other scenes without a lighting pack, including Tasmania (34), get a shared
   contrast, saturation and detail pass over the finished frame. The four deep blue loading screens carry
