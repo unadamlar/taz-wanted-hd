@@ -300,6 +300,27 @@ def saguaro(base, height, radius, colour, rng, arms=None):
     return _faces(*zip(*parts))
 
 
+def prickly_pear(height, rng):
+    """Overlapping pads on the broad, shallow cactus beside the tracks."""
+    parts = []
+    for x, y, z, angle, scale in [(0, 0, 0, 0, 0.63), (-0.12, 0.33, 0, -0.75, 0.44),
+                                   (0.13, 0.27, 0, 0.84, 0.43), (0, 0.51, 0, 0.23, 0.44),
+                                   (-0.25, 0.57, 0, -0.18, 0.24), (0.21, 0.49, 0, 0.1, 0.27)]:
+        axis = np.array([np.sin(angle), np.cos(angle), 0])
+        root = height * np.array([x, y - 0.5, z])
+        length = height * scale
+        t = np.linspace(0, 1, 13)
+        radius = length * (0.27 + 0.12 * t) * np.sqrt(4 * t * (1 - t))
+        p, n, c = _ribbed(root + np.outer(t * length, axis), radius, np.array([0.3, 0.63, 0.25]), ribs=8, depth=0.035, sides=32)
+        p[:, 2] *= 0.56
+        n[:, 2] /= 0.56
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-8)
+        parts.append((p, n, c * (0.84 + 0.33 * p[:, 1:2] / height)))
+        if y >= 0.49:
+            parts.append(flower(root + axis * length, height * 0.084, (1, 0.32, 0.28), (1, 0.8, 0.12), rng, petals=7, rings=1))
+    return _faces(*zip(*parts))
+
+
 def barrel(base, height, radius, colour, flower_colour, rng):
     """A barrel cactus: a squat ribbed dome with a ring of small flowers on top."""
     k = np.linspace(0, 1, 12)
@@ -1082,3 +1103,53 @@ def verge(faces):
                 parts.append((p, n, c * (0.86 + 0.14 * n[:, 1:2])))
     if parts:
         return _faces(*zip(*parts))
+
+
+def popup_gate():
+    """The sliding roadblock in its own local space. The two sets of wires cross on opposite faces."""
+    from frontend import box, stud
+    for side in (-1, 1):
+        yield box((side * 420, 0, 0), (70, 376, 68), 9, "a4b5df")
+        yield box((side * 420, -166, 0), (95, 48, 96), 7, "63759a")
+        yield box((0, side * 166, 0), (790, 44, 58), 6, "99a9d2")
+        for face in (-1, 1):
+            for y in (-117, 129):
+                yield stud((side * 420, y, face * 35), 14, 8, "4c5980", (0, 0, face))
+        for x in range(-500, 501, 80):
+            lo, hi = max(-146, -390 - x), min(146, 390 - x)
+            if hi <= lo:
+                continue
+            path = np.array([[x + y, y * side, 4 * side] for y in (lo, hi)], float)
+            p, n = _tube(path, np.full(2, 4.5), 6)
+            yield p, n, np.broadcast_to((0.79, 0.84, 0.97), p.shape)
+
+
+def brass_posts():
+    """The four posts share the moving exhibit's pivot. Keep the existing rope attachment heights."""
+    profile = [(0, -135), (118, -135), (123, -131), (123, -124), (117, -118), (91, -113),
+               (47, -111), (36, -103), (31, -95), (21, -91), (18, -85), (18, 30), (26, 34), (26, 42)]
+    profile += [(50 * np.cos(t), 86 + 50 * np.sin(t)) for t in np.linspace(-1.05, np.pi / 2, 17)]
+    t = np.linspace(0, 2 * np.pi, 33)
+    rim = np.c_[np.sin(t), np.zeros_like(t), np.cos(t)]
+    for x in (-845, 832):
+        for z in (-837, 836):
+            grid = np.array([rim * r + [x, y, z] for r, y in profile])
+            p, n, c = _sheet(grid[:, ::-1], (1, 0.79, 0.24), wrap=True)
+            foot = np.clip((p[:, 1:2] + 135) / 21, 0, 1)
+            yield p, n, c * (0.44 + 0.56 * foot)
+
+
+def street_tree():
+    """Branching crowns above the existing pots and trunks."""
+    from frontend import rod
+    rng = np.random.default_rng(59)
+    yield rod((0, -160, 0), (0, 245, 0), 33, "815337")
+    for x, y, z, r in [(-115, 123, 32, 146), (98, 182, -67, 151), (48, 239, 100, 130), (-28, 381, 8, 177)]:
+        yield rod((0, min(y - 176, 120), 0), (x, y, z), 22, "905d36")
+        for j in range(6):
+            a = j * 2 * np.pi / 5
+            centre = np.array([x, y, z]) + r * np.array([0.57 * np.sin(a), rng.uniform(-0.2, 0.2), 0.57 * np.cos(a)]) if j else np.array([x, y + 0.47 * r, z])
+            t = np.linspace(-np.pi / 2, np.pi / 2, 7)
+            axis = centre + np.outer(np.sin(t) * r * 0.75, [0., 1., 0.])
+            green = np.array([0.24, 0.69, 0.29]) * rng.uniform(0.9, 1.18)
+            yield _ribbed(axis, np.cos(t) * r * 0.76, green, ribs=5, depth=0.03, sides=12)

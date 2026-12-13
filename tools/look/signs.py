@@ -151,3 +151,11 @@ for angle in range(-48, 49, 16):
 meter += path("M20 24L39 26L34 30L51 46L46 51L29 35L25 40Z", "fffaf1")
 save("cityhub/textures/parkingmeter", meter + disk(50, 49, 19, "433953") + disk(50, 49, 17, "858296"))
 save("contruct/costume/swatcaplogo", rect(0, 0, 100, 100, "000000") + label("S.W.A.T.", 51, 72, 65, "1925ad", .3))
+
+crate = rect(0, 0, 100, 100, "223962") + rect(3, 3, 94, 94, "395786", 3)
+for x in (10, 90):
+    for y in (10, 90):
+        crate += disk(x, y, 5, "1a2e52") + disk(x, y - 1, 4, "829bc2")
+crate += '<g transform="rotate(39 50 50)">' + label("DYN-O-MITE", 50, 60, 29, "142448", 0.53)
+crate += label("DYN-O-MITE", 50, 58, 29, "fff6ce", 0.53) + '</g>'
+save("westboss/textures/exp_crate", crate)

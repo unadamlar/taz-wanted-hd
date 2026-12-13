@@ -1,5 +1,5 @@
 # Blender: exports a dressed level as look data, format version 3 (see FORMAT.md).
-# usage: blender -b extracted/look/pass3/zoohub-dressed.blend --factory-startup --python-exit-code 1 \
+# usage: blender -b extracted/look/pass7/zoohub-dressed.blend --factory-startup --python-exit-code 1 \
 #          -P tools/look/export.py -- --level zoohub|cityhub [--rebake]
 # Writes extracted/look/runtime/scene<NN>/ atomically. Bakes are cached in extracted/look/runtime/.bake/.
 # Game space is worldview.py's inverse: Blender (x, y, z) * 250 -> game (x, z, y).
@@ -10,7 +10,7 @@ from mathutils import Matrix, Vector, noise as mnoise
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
-import bake, dds, dress, edges, kit, made, props3d, space, solid
+import bake, dds, dress, edges, frontend, kit, made, props3d, space, solid
 
 a = argparse.ArgumentParser()
 a.add_argument("--level", default="zoohub")
@@ -295,6 +295,25 @@ def ramp(t):
 
 # grass variants ordered by tip colour; instances pick by the kit's patch noise so the lawn keeps its colour patches
 grass_names = sorted(n for n in inst if n.startswith("kit_v_grass"))
+
+
+if args.level == "zoohub":
+    from mathutils.kdtree import KDTree
+    # Shorten tufts beside the actual fence line, tapering back to full height.
+    points = []
+    for o in props:
+        if o.name.startswith("kit_fence"):
+            points.extend((o.matrix_world @ v.co) for v in o.data.vertices)
+    if points:
+        tree = KDTree(len(points))
+        for i, v in enumerate(points):
+            tree.insert((v.x, v.y, 0), i)
+        tree.balance()
+        for name in grass_names:
+            for m in inst[name]:
+                distance = tree.find((m[0, 3], m[1, 3], 0))[2] * K
+                if distance < 145:
+                    m[2, :3] *= 0.19 + 0.81 * max(0, (distance - 44) / 101)
 
 
 def by_patch(names, mats):
@@ -1761,7 +1780,6 @@ def bevel_prop(triangles, width):
 
 
 if args.level == "frontend":
-    import frontend
     def menu_model(build, brightness):
         name = build.__name__
         MATS[name] = (*MATS["prop"][:5], (brightness,) * 3, *MATS["prop"][6:])
@@ -1828,7 +1846,58 @@ for label, region in LEVEL.get("rebuilt_regions", {}).items():
     if prop_faces:
         p, n, u = bevel_prop(prop_faces, bevel)
         colour = np.broadcast_to((0.87, 0.77, 0.72), p.shape)
-        place_static("bevel_" + label.rsplit("/", 1)[1], p, n, u, colour, card_mat(label, roof=True))
+        place_static("bevel_" + label.rsplit("/", 1)[1], p, n, u, colour, card_mat(label, roof=args.level == "westhub"))
+if args.level == "cityhub":
+    foliage = {h for l, h in tex_hash.items() if l.startswith("cityhub/textures/tazfern05")}
+    pi = add_proto("street_tree", *frontend.model(props3d.street_tree, MAT_ID["flat"]))
+    for h, world, kind, count, data in solid.capture(captures, foliage):
+        if not solid._identity(world) and abs(world[13] + 5285) < 3:
+            solids[solid.key_of(data), h] = pi
+if args.level == "museum":
+    paints = {tex_hash["museum/textures/" + label] for label in ("gramshine", "sdoor")}
+    pi = add_proto("brass_posts", *frontend.model(props3d.brass_posts, MAT_ID["prop"]))
+    for h, world, kind, count, data in solid.capture(captures, paints):
+        points = np.frombuffer(data, np.float32).reshape(-1, 9)[:, :3]
+        if (np.abs(points[:, (0, 2)]) > 690).all() and (np.abs(points[:, (0, 2)]) < 980).all() and np.abs(points[:, 1]).max() < 140:
+            solids[solid.key_of(data), h] = pi
+if args.level == "grandc":
+    gate = tex_hash["grandc/textures/popup_wall"]
+    pi = add_proto("popup_gate", *frontend.model(props3d.popup_gate, MAT_ID["prop"]))
+    for h, world, kind, count, data in solid.capture(captures, {gate}):
+        if not solid._identity(world):
+            solids[solid.key_of(data), h] = pi
+
+if args.level in ("safari", "zooboss"):
+    # The stone arch and the two gate finials are split across static strips, including distant triangles.
+    arch = args.level == "safari"
+    pattern = "safari/textures/safrockcream*" if arch else "zooboss/textures/zoohubwall2"
+    lo, hi = ((6650, 1200, 9350), (8150, 2800, 10500)) if arch else ((-1250, 1390, 2500), (1250, 1920, 3170))
+    paint = {h: l for l, h in tex_hash.items() if fnmatch.fnmatch(l, pattern)}
+    selected = {}
+    for h, world, kind, count, data in solid.capture(captures, paint):
+        if not solid._identity(world):
+            continue
+        p, u, c = solid.triangles(kind, count, data)
+        inside = ((p >= lo) & (p <= hi)).all(axis=(1, 2))
+        if not inside.any():
+            continue
+        for tri, uv in zip(p[inside], u[inside]):
+            selected[tuple(sorted(map(tuple, tri)))] = (tri, uv, solid_mat(paint[h]))
+        key = solid.key_of(data), h
+        if key not in solids:
+            q, v = p[~inside], u[~inside]
+            if not len(q):
+                q, v = np.zeros((1, 3, 3)), np.zeros((1, 3, 2))
+            n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-8)
+            solids[key] = add_proto("stone", q.reshape(-1, 3), np.repeat(n, 3, 0), np.ones((q.size // 3, 3)),
+                                    v.reshape(-1, 2), np.full(q.size // 3, solid_mat(paint[h])))
+    if selected:
+        p, u, m = map(np.array, zip(*selected.values()))
+        q, n, v, mat = solid.rounded(p, u, m, fixed_rims=arch)
+        tint = (0.62, 0.43, 0.19) if arch else (1, 1, 1)
+        place.append((add_proto("stone_curve", q, n, np.broadcast_to(tint, q.shape), v, mat), None))
+
 if args.level == "aqua":
     # The opaque sections are split over hundreds of draws, including the static level.
     tubes = {h: l for l, h in tex_hash.items() if fnmatch.fnmatch(l, "aqua/textures/slide0[123478]")}
@@ -2079,7 +2148,10 @@ if cfg["cards"] or cfg["soft"]:
                 rng_ = np.random.default_rng(solid.key_of(ds[0][4]) & 0xffff)
                 W = np.concatenate([T[i][0].reshape(-1, 3) for i in cac])
                 colour = np.clip(np.mean([game_rgba(label_of(ds[i][0]))[..., :3].reshape(-1, 3).mean(0) for i in cac], 0), 0, 1)
-                pp, nn, cc = cactus_geo(W, colour, rng_, all(any(fnmatch.fnmatch(label_of(ds[i][0]), pat) for pat in LEVEL.get("armed_cacti", ())) for i in cac))
+                if args.level == "westhub" and np.allclose(np.ptp(W, 0), (600, 586, 228), atol=3):
+                    pp, nn, cc = props3d.prickly_pear(np.ptp(W[:, 1]), rng_)
+                else:
+                    pp, nn, cc = cactus_geo(W, colour, rng_, all(any(fnmatch.fnmatch(label_of(ds[i][0]), pat) for pat in LEVEL.get("armed_cacti", ())) for i in cac))
                 for i in set(range(len(ds))) - set(cac):
                     q = T[i][0].reshape(-1, 3)
                     f_p, f_n, f_c = props3d.flower(q.mean(0), 0.5 * np.ptp(q, 0).max(), paint_families(game_rgba(label_of(ds[i][0]))[..., :3].reshape(-1, 3))[0], (0.95, 0.8, 0.2), rng_)
@@ -2353,6 +2425,18 @@ for label in sorted(tex_hash):
         place_static("moss_" + label.rsplit("/", 1)[1], p, n, np.zeros((len(p), 2)), c, MAT_ID.get("d_moss", MAT_ID["prop"]))
 
 edge_paint = {}
+if args.level == "ghost":
+    # Only the outer cobble border. Preserve the paving stones and the adjacent spiral walls.
+    for label in sorted(l for l in tex_hash if l.startswith("ghost/textures/spookycob")):
+        rgba = game_rgba(label)
+        h, w = rgba.shape[:2]
+        band = w // 6
+        for side in (rgba, rgba[:, ::-1]):
+            side[:, :band] = edges.blur(side[:, :band], (h * 0.085, w * 0.014), (True, False))
+        name = label.split("/")[-1]
+        put_tex(name, dds.mips(rgba), b"DXT1")
+        MATS[name] = (name, False, OPAQUE, 0, 0.0, (1, 1, 1), 0.9, 0, 0)
+        MAT_ID[name] = edge_paint[tex_hash[label]] = len(MAT_ID)
 if args.level == "grandc":
     for label in CANYON_FOOT:
         edge_paint[tex_hash[label]] = solid_mat(label, flags=0)
@@ -2712,6 +2796,8 @@ if not LEVEL.get("game_sky"):  # otherwise the game's own painted backdrop stays
     sky = np.asarray(bake.bake_sky(cache, sc, eye, panels=LEVEL.get("sky_panels", False), night=LEVEL.get("night_sky", True)), np.float32)
     if not LEVEL.get("night_sky", True):
         sky = bake.fill_ceiling(sky)
+    if args.level == "aqua":
+        sky = bake.island_shore(sky)
     if "sea" in LEVEL:  # the sea painted under the horizon, seen past the level's edge
         sky = bake.sea_below(sky, kit.srgb(LEVEL["sea"]), kit.srgb(LEVEL["sea_horizon"]) if "sea_horizon" in LEVEL else None)
     sky_scale = max(1.0, float(np.quantile(sky, 0.9999)))

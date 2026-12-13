@@ -226,3 +226,23 @@ def cube_faces(sky, size=1024):
         x1, y1 = (x0 + 1) % w, np.minimum(y0 + 1, h - 1)
         out.append((sky[y0, x0] * (1 - fx) + sky[y0, x1] * fx) * (1 - fy) + (sky[y1, x0] * (1 - fx) + sky[y1, x1] * fx) * fy)
     return out
+
+
+def island_shore(sky):
+    """Break up the triangular dunes and mirror their low green ridges in the painted water."""
+    mid, width = sky.shape[0] // 2, sky.shape[1]
+    y = np.arange(-190, 110)[:, None]
+    x = np.arange(width)[None] * (2 * np.pi / width)
+    band = sky[mid - 190:mid + 110]
+    sand = (band[..., 0] > 0.26) & (band[..., 2] < 0.13) & (y < -5)
+    height = np.maximum(0, np.where(sand, -y, 0).max(0))
+    swell = 0.76 + 0.17 * np.sin(45 * x) + 0.12 * np.cos(82 * x) + 0.05 * np.sin(167 * x)
+    crest = height * swell
+    crest += (0.5 + 0.5 * np.sin(470 * x)) * np.minimum(6, crest * 0.1)
+    # Keep a bright beach between the foliage and the surf.
+    distance = np.where(y < 0, -y, 2.45 * y + 5 * np.sin(y * 2 + x * 40))
+    green = np.clip((crest - distance) / 2, 0, 1) * np.clip((distance - 8) / 8, 0, 1)
+    colour = np.where((distance > crest * 0.68)[..., None], [0.12, 0.46, 0.26], [0.06, 0.31, 0.22])
+    colour *= (0.94 + 0.1 * np.cos(92 * x) + 0.04 * np.sin(292 * x))[..., None]
+    band += (colour - band) * (green * np.where(y < 0, 1, 0.64))[..., None]
+    return sky

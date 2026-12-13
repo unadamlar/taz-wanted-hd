@@ -447,7 +447,9 @@ static int prop_shadow(const char *path)
     const char *part = strrchr(path, '\\');
     if (!part) return 0;
     part++;
-    return !strncmp(part, "dinghy", 6) || !strncmp(part, "lilo", 4) || !strncmp(part, "road_barrier", 12) ||
+    return !strcmp(part, "gramshine.png") || !strcmp(part, "sdoor.png") ||
+           !strcmp(part, "popup_wall.png") || !strcmp(part, "cactus06.png") ||
+           !strncmp(part, "dinghy", 6) || !strncmp(part, "lilo", 4) || !strncmp(part, "road_barrier", 12) ||
            !strncmp(part, "1000", 4) || !strncmp(part, "checkpoint0", 11) || !strncmp(part, "anvil0", 6) ||
            !strcmp(part, "cityhydrant.png") || !strncmp(part, "hotcar", 6) || !strcmp(part, "car.png") ||
            !strncmp(part, "carfront", 8) || !strncmp(part, "carback", 7) || !strcmp(part, "carguard.png") ||

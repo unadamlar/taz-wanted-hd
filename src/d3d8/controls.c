@@ -598,6 +598,19 @@ static void __cdecl camera_update(BYTE *cam)
         spin(c, c + 4, err > most ? most : err < -most ? -most : err);
         pull_in(c, full);
     }
+    // The cage can descend the far side of a bank before the trailing eye clears its crest.
+    if (SCENE == 12 && !(flags & 0x900) && !*(void **)(cam + 0xac)) {
+        float target[4] = { c[12], c[13] + 45, c[14], 1 };
+        float eye[4] = { c[0], c[1], c[2], 1 };
+        for (int i = 0; i < 10 && LINE_HITS(COLLISION_CACHE, target, eye); i++) {
+            eye[0] += (target[0] - eye[0]) * .14f;
+            eye[2] += (target[2] - eye[2]) * .14f;
+            eye[1] = fmaxf(eye[1], target[1]) + 100;
+        }
+        memcpy(c, eye, 3 * sizeof(float));
+        // On a tight bend the eased target trails by more than a cage width.
+        for (int k = 0; k < 3; k++) c[4 + k] += 0.65f * (c[12 + k] - c[4 + k]);
+    }
 }
 
 // IDirectInputDevice8 vtable slots.

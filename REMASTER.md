@@ -368,8 +368,8 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
    is the main question.
 4. `tools/look/export.py` writes the additions to `taz-hd\look\sceneNN\`; `look.c` draws them.
 
-Rerun commands: see the usage lines at the top of `dress.py`. Look data: `blender -b extracted/look/pass5/zoohub-dressed.blend
---factory-startup --python-exit-code 1 -P tools/look/export.py -- --level zoohub` (or `cityhub`; Planet X: `extracted/look/planet/pass2/planetx-dressed.blend`, `--level planetx`). Shaders: `src/d3d8/shaders/build.sh`
+Rerun commands: see the usage lines at the top of `dress.py`. Look data: `blender -b extracted/look/pass7/zoohub-dressed.blend
+--factory-startup --python-exit-code 1 -P tools/look/export.py -- --level zoohub` (for `cityhub` use `extracted/look/city/pass3/cityhub-dressed.blend`; Planet X: `extracted/look/planet/pass2/planetx-dressed.blend`, `--level planetx`). Shaders: `src/d3d8/shaders/build.sh`
 regenerates the checked-in `look_shaders.h`. In-game: `qa/lookhero.sh`. `blender` here means
 `~/.local/share/devtools/blender/blender`.
 

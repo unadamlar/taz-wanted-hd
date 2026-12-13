@@ -578,7 +578,7 @@ WBOSS_DETAIL = [(f"westboss/textures/{p}", m) for p, m in (
     ("warehouse wall*", "d_plaster"), ("ware_window*", "d_plaster"))]
 WBOSS_TILES = dict(d_plank=WEST_TILES["d_plank"], d_iron=WEST_TILES["d_iron"], d_plaster=DEPT_TILES["d_wall"])
 WBOSS_GLOW = [(f"westboss/textures/{p}", g, r) for p, g, r in (
-    ("volume_light", 0.6, None), ("warehouse_light", 2.2, (0.45, 0.75)), ("sky_light0*", 0.8, None), ("skylight_window", 0.8, None), ("window_wb_big", 0.8, None))]
+    ("exp_crate", 0.58, (0.72, 0.96)), ("volume_light", 0.6, None), ("warehouse_light", 2.2, (0.45, 0.75)), ("sky_light0*", 0.8, None), ("skylight_window", 0.8, None), ("window_wb_big", 0.8, None))]
 WBOSS_LOOK = dict(
     sun=dict(sun_azimuth=215.0, sun_elevation=60.0, sun_strength=1.0, sun_color="#fff0d8"),
     grade=dict(exposure=0.2, look="AgX - Punchy", saturation=1.15, bloom=0.4, fog=0.01, fog_start=200.0, fog_depth=400.0, ambient_strength=1.0),
@@ -726,7 +726,8 @@ LEVELS = {
     "deptstr": dict(scene=9, pak="deptstr", blend="city-levels/deptstr/deptstr.blend", out="city-levels/deptstr/pass1", rules=DEPT_RULES, hand=DEPT_HAND,
                     look=DEPT_LOOK, hdri=None, hdri_rotation=0.0, hub=(-90.0, -44.0, 162.0, 53.0), game_sky=True, clutter=False,
                     materials=tuple(DEPT_TILES) + ("flat",), tiles=DEPT_TILES, detail=DEPT_DETAIL, tints={"d_tile": (1.5, 1.5, 1.58)}, captures=("city-levels/deptstr/world-hero.bin", "city-levels/deptstr/world-sweep.bin"),
-                    card_models=tuple((f"deptstr/textures/{n}", "flower") for n in ("fred", "fpurp", "fblu")),
+                    rebuilt_regions={"deptstr/textures/kiosk_panel": dict(bounds=((-9450, -2970, 2090), (-7140, -1800, 5140)), bevel=26)},
+                   card_models=tuple((f"deptstr/textures/{n}", "flower") for n in ("fred", "fpurp", "fblu")),
                     fog_color="#20366f", glow=DEPT_GLOW, lamps=DEPT_LAMPS, unbake=0.5, unbake_keep=0.45, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
     "museum": dict(scene=10, pak="museum", blend="city-levels/museum/museum.blend", out="city-levels/museum/pass1", rules=MUSE_RULES, hand=MUSE_HAND,
                    look=DEPT_LOOK, hdri=None, hdri_rotation=0.0, hub=(-79.0, -68.0, 79.0, 68.0), game_sky=True, clutter=False,
@@ -737,6 +738,7 @@ LEVELS = {
     "contruct": dict(scene=11, pak="contruct", blend="city-levels/contruct/contruct.blend", out="city-levels/contruct/pass1", rules=CONS_RULES, hand=CONS_HAND,
                      look=CONS_LOOK, hdri=None, hdri_rotation=0.0, hub=(-121.0, -108.0, 105.0, 68.0), game_sky=True, clutter=False,
                      materials=tuple(CONS_TILES) + ("flat", "link"), tiles=CONS_TILES, detail=CONS_DETAIL, tints={"d_conc": (1.25, 1.25, 1.35)}, captures=("city-levels/contruct/world-hero.bin",),
+                     rebuilt_regions={f"contruct/textures/workhutwall{i}": dict(bounds=((1300, -12800, -7200), (3600, -10900, -4800)), fill=(0.86, 0.83, 0.85)) for i in (2, 4)},
                      flats={"link": ((0.42, 0.44, 0.5), 0.4)}, solids=dict(cards={"contruct/textures/chain2": dict(mat="link", links=True)}, soft=()),  # the crane's chain: real links
                      fog_color="#20366f", glow=CONS_GLOW, lamps=dict(CITY_LAMPS, color="#ffdc7a", power=1.7, cone=0.35, pool_power=1.5, extra=()), unbake=0.5, unbake_keep=0.75, sky_gain=2.4, char_fill=(0.24, 0.26, 0.32)),
     "cityboss": dict(scene=12, pak="cityboss", blend="city-levels/cityboss/cityboss.blend", out="city-levels/cityboss/pass1", rules=BOSS_RULES, hand=BOSS_HAND,
@@ -778,7 +780,7 @@ LEVELS = {
                      clutter_opts=dict(leaves=0.0, pebbles=4.0, stones=0.6), grass_min=2.0, glow=GOLD_GLOW, lamps=dict(CITY_LAMPS, color="#ffc27a", power=4.0, extra=()),
                      relief=dict(textures=("goldmine/textures/minerock*",), min_area=6.0, cell=0.4, depth=0.3, band=1.1, block=1.6, foot=1.8, border=0.8),
                      card_models=(("goldmine/textures/wood_fence*", "wood"),),  # painted plank fences
-                     fog_color="#3a1040", char_fill=(-0.3, -0.2, -0.3), char_keep=0.5, char_lamp=0.5),  # the baked magenta light is the mine's mood: kept; the pink lanterns at half on characters keep Taz brown (user pick C)
+                     fog_color="#3a1040", char_fill=(0.06, 0.13, 0.19), char_keep=0.5, char_lamp=0.5),  # the baked magenta light is the mine's mood: kept; the pink lanterns at half on characters keep Taz brown (user pick C)
     "grandc": dict(scene=16, pak="grandc", blend="westhub/grandc/grandc.blend", out="westhub/grandc/pass1", rules=GRANDC_RULES, hand=GRANDC_HAND,
                    look=dict(WEST_LOOK, grade=dict(WEST_LOOK["grade"], exposure=0.1, fog=0.02, fog_start=140.0, fog_depth=600.0)),  # wider views than the hub
                    hdri=None, hdri_rotation=0.0, hub=(-65.0, -85.0, 85.0, 65.0), sky_panels=True, night_sky=False, island_boxes=True,
