@@ -44,6 +44,15 @@ crease = [1.0 if any(detail[i] for i in f) or len(f) == 2 and me.polygons[f[0]].
 corner = [0.0] * n
 for e, f in zip(me.edges, faces):
     if len(f) == 1: corner[e.vertices[0]] = corner[e.vertices[1]] = 1.0
+# Two creased edges at a rim vertex give a smooth curve. Creasing its whole fan pins a corner.
+if ob.get("hash") == "b53721ca228ead11":
+    trim = {p.index for p in me.polygons if "noseshine" in me.materials[p.material_index].name
+            and min(me.vertices[v].co.z for v in p.vertices) > 253}
+    rim = {v for e, pair in zip(me.edges, faces) if len(trim.intersection(pair)) == 1 for v in e.vertices}
+    for e, pair in zip(me.edges, faces):
+        if len(pair) == 2 and (rim.intersection(e.vertices) or trim.intersection(pair)):
+            crease[e.index] = float(len(trim.intersection(pair)) == 1)
+
 for name, domain, values in (('crease_edge', 'EDGE', crease), ('crease_vert', 'POINT', corner)):
     if name not in me.attributes: me.attributes.new(name, 'FLOAT', domain)
     me.attributes[name].data.foreach_set('value', values)

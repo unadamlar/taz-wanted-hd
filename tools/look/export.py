@@ -861,6 +861,9 @@ for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
         tex_hash[pak + "/" + os.path.splitext(name)[0]] = fp[f]
 
 
+CANYON_FOOT = tuple(f"grandc/textures/wwrocka{i}" for i in (10, 11, 12))
+
+
 def game_rgba(label):
     """The HD image of a game texture, top row first."""
     m = next((m for m in bpy.data.materials if m.name.startswith(("lit:", "lit+:")) and dress.base_name(m.name.split(":", 1)[1]) == label), None)
@@ -874,7 +877,15 @@ def game_rgba(label):
     w, h = img.size
     px = np.empty(w * h * 4, np.float32)
     img.pixels.foreach_get(px)
-    return px.reshape(h, w, 4)[::-1].copy()
+    rgba = px.reshape(h, w, 4)[::-1].copy()
+    if label in CANYON_FOOT:
+        # The matching bare rock keeps its strata down to the road.
+        rock = game_rgba(label.replace("wwrocka", "wwrock"))
+        y, x = np.ogrid[:h, :w]
+        depth = y / h + 0.02 * np.sin(x * 6 * np.pi / w) + 0.012 * np.sin(x * 16 * np.pi / w)
+        sand = np.clip((depth - 0.85) / 0.17, 0, 1)
+        rgba[..., :3] = rock[..., :3] * (1 - 0.68 * sand[..., None]) + (0.95, 0.69, 0.37) * (0.68 * sand[..., None])
+    return rgba
 
 
 def pixel_art(label):
@@ -1818,6 +1829,22 @@ for label, region in LEVEL.get("rebuilt_regions", {}).items():
         p, n, u = bevel_prop(prop_faces, bevel)
         colour = np.broadcast_to((0.87, 0.77, 0.72), p.shape)
         place_static("bevel_" + label.rsplit("/", 1)[1], p, n, u, colour, card_mat(label, roof=True))
+if args.level == "aqua":
+    # The opaque sections are split over hundreds of draws, including the static level.
+    tubes = {h: l for l, h in tex_hash.items() if fnmatch.fnmatch(l, "aqua/textures/slide0[123478]")}
+    sections = collections.defaultdict(dict)
+    for h, world, kind, count, data in solid.capture(captures, tubes):
+        if min(data[27::36]) == 127:
+            sections[world][solid.key_of(data), h] = solid.triangles(kind, count, data)
+    for draws in sections.values():
+        pos, uv, _ = (np.concatenate(q) for q in zip(*draws.values()))
+        mats = np.concatenate([np.full(len(t[0]), solid_mat(tubes[h], rough=0.28)) for (_, h), t in draws.items()])
+        p, n, u, m = solid.rounded(pos, uv, mats, fixed_rims=True)
+        pi = add_proto("slide", p, n, np.ones_like(p), u, m)
+        print("export: slide", len(draws), "draws,", len(p) // 3, "triangles")
+        for key in draws:
+            solids[key] = pi
+
 cfg = dict(LEVEL.get("solids") or dict(cards={}, soft=()))
 cfg["cards"] = dict(cfg["cards"])
 for l in tex_hash:  # painted cards (bushes, flowers, leaves, signs), by rule: real 3D stand-ins where each card stands
@@ -2326,6 +2353,9 @@ for label in sorted(tex_hash):
         place_static("moss_" + label.rsplit("/", 1)[1], p, n, np.zeros((len(p), 2)), c, MAT_ID.get("d_moss", MAT_ID["prop"]))
 
 edge_paint = {}
+if args.level == "grandc":
+    for label in CANYON_FOOT:
+        edge_paint[tex_hash[label]] = solid_mat(label, flags=0)
 if "bank" in LEVEL:
     label = LEVEL["bank"]
     # The island shore runs left to right. Follow the actual edges at both heights.
@@ -2342,6 +2372,15 @@ if "bank" in LEVEL:
     put_tex("bank", dds.mips(rgba), b"DXT1")
     MATS["bank"] = ("bank", False, OPAQUE, 0, 0.0, (1, 1, 1), 0.9, 0, 0)
     MAT_ID["bank"] = edge_paint[tex_hash[label]] = len(MAT_ID)
+
+if args.level in ("icedome", "grandc", "westhub"):
+    snowy = args.level == "icedome"
+    prefixes = ("snowentrance", "snowtile") if snowy else ("wwrock", "sand", "road_b17", "road_single_lane", "road_junct_line")
+    faces = game_faces(lambda l: l.rsplit("/", 1)[-1].startswith(prefixes), with_labels=True, original_names=True, static_only=True)
+    verge = props3d.verge(faces, snowy)
+    if verge is not None:
+        p, n, c = verge
+        place_static("verge", p, n, np.zeros((len(p), 2)), c, MAT_ID["prop"])
 
 if LEVEL.get("painted_edges"):
     edge_cfg = LEVEL["painted_edges"]
@@ -2433,7 +2472,9 @@ for pats, kind in LEVEL.get("clusters", ()):  # cards that together draw one tre
             continue
         t = solid.triangles(d[2], d[3], d[4])
         e1, e2 = t[1][:, 1] - t[1][:, 0], t[1][:, 2] - t[1][:, 0]
-        t = tuple(x[np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) > 1e-6] for x in t)  # a strip's stitches carry no paint
+        # Snowy tips sample one white texel. Keep their geometry or the old cones pierce the new trees.
+        if kind != "pine":
+            t = tuple(x[np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) > 1e-6] for x in t)
         if not len(t[0]):
             continue
         # one static draw can carry cards all over the level: each piece on its own

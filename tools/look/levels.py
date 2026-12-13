@@ -551,6 +551,7 @@ GRANDC_RULES = [
     ("grandc/textures/catapult*", "gameplay"), ("grandc/textures/anvil*", "gameplay"), ("grandc/textures/tire_tred", "gameplay"),
     ("grandc/textures/tazwanted", "gameplay"), ("grandc/textures/tazanted02", "gameplay"), ("grandc/textures/popup_wall*", "gameplay"),
     ("grandc/skybox/*", "sky"), ("resTex/shadowsub", "hide"),
+    ("grandc/textures/road_b17_new*", "shoulder"), ("grandc/textures/road_single_lane", "shoulder"),
     ("grandc/textures/sand*", "ground"), ("grandc/textures/basesand", "ground"),
 ]
 GRANDC_DETAIL = [(f"grandc/textures/{p}", m) for p, m in (
@@ -689,7 +690,7 @@ LEVELS = {
                    turf_underpaint={"tazhub/textures/tazwall%02da" % n: "tazhub/textures/tazwall%02d" % (2 if n == 3 else n) for n in range(1, 7)},
                    rebuilt=("tazhub/textures/tazwall0[1-6]a",),
                    tints={"dirt": (1.5, 1.05, 0.62), "lawn": (0.32, 1.6, 0.3), "grass": (0.95, 1.5, 0.5), "water_bed": (0.85, 0.6, 0.42)}, night_sky=False, sky_gain=1.05, unbake=1.0, triplanar=("lawn",), island_boxes=True, water_flat=True, water_depth=2.5, water_color="#1c62d8", water_clarity=0.6, foam=0, water_walls=False,
-                   binds={"ground": (("lawn", 0, 0.0, 1.0), ("dirt", 1, -0.14, -0.05)), "painted_lawn": (("lawn", 3, 0.085, 0.045),), "rock_lawn": (("lawn", 1, 0.0, -0.1),)},
+                   binds={"ground": (("lawn", 0, 0.0, 1.0), ("dirt", 1, -0.30, 0.08)), "painted_lawn": (("lawn", 3, 0.085, 0.045),), "rock_lawn": (("lawn", 1, 0.0, -0.1),)},
                    card_models=(("tazhub/textures/flower*", "flower"), ("tazhub/textures/bigtazleaf", "leaf"), ("tazhub/textures/tazplacard*", "sign"),
                                 ("tazhub/textures/tlandshot*", "sign"), ("tazhub/textures/safarifruitree12", "leaf"), ("tazhub/textures/grass02", "leaf"))),
     "icedome": dict(scene=4, pak="icedome", blend="zoo-levels/icedome/icedome.blend", out="zoo-levels/icedome/pass1", rules=ICE_RULES, hand=ICE_HAND,
@@ -782,7 +783,9 @@ LEVELS = {
                    look=dict(WEST_LOOK, grade=dict(WEST_LOOK["grade"], exposure=0.1, fog=0.02, fog_start=140.0, fog_depth=600.0)),  # wider views than the hub
                    hdri=None, hdri_rotation=0.0, hub=(-65.0, -85.0, 85.0, 65.0), sky_panels=True, night_sky=False, island_boxes=True,
                    captures=tuple(f"westhub/grandc/world-{n}.bin" for n in ("hero", "sweep-a", "sweep-b")),
-                   materials=tuple(WEST_TILES) + ("flat",), tiles=WEST_TILES, detail=GRANDC_DETAIL, binds={"ground": (("d_sand", 4, -1.0, 0.0),)},
+                   materials=tuple(WEST_TILES) + ("flat",), tiles=WEST_TILES, detail=GRANDC_DETAIL,
+                   binds={"ground": (("d_sand", 4, -1.0, 0.0),),
+                          "shoulder": (("d_road", 4, -1.0, 0.0), ("d_sand", 1, 0.025, 0.18))},
                    clutter_opts=dict(leaves=0.0, pebbles=5.0, stones=0.7), grass_min=2.0, unbake=0.2,
                    solids=dict(cards={}, soft=tuple(f"grandc/textures/{n}" for n in ("cactus04", "cactus06", "cactus07"))),  # the barbed wire stays the game's: its strips are not the zoo's pairs
                    cacti=("grandc/textures/cactus0[467]",), armed_cacti=tuple(f"grandc/textures/{n}" for n in ("cactus06", "cactus07", "smallcack")),
@@ -790,7 +793,7 @@ LEVELS = {
                        "plainsigndiamond", "wood_keepout", "wood_keepout02", "sign_landscape_wood", "telephone_pole_sign", "telephone_pole_sign02", "sign_rocks")),
                    hung_signs=("grandc/textures/sign_rocks",),  # the train poster hangs in the game's own frame; its back was a black panel
                    relief=dict(textures=tuple(f"grandc/textures/{p}" for p in ("wwrock*", "vert_strips*", "monolith*")), tint=(0.9, 1.075, 1.25), min_area=6.0,
-                               cell=0.4, depth=0.3, band=1.1, block=1.6, foot=1.8, border=0.8),
+                               cell=0.32, depth=0.42, band=0.84, block=1.35, foot=1.25, border=0.6),
                    fog_color="#f4d8b0", ground_tint=(0.82, 0.62, 0.42), sky_gain=1.3, char_keep=0.55, char_fill=(-0.65, -0.6, -0.5),
                    tints={"d_sand": (2.0, 1.66, 1.05), "d_canyon": (1.8, 2.15, 2.5), "d_cliff": (1.8, 2.15, 2.5), "flat": (1.3, 0.86, 0.7)}),
     "westboss": dict(scene=17, pak="westboss", blend="westhub/westboss/westboss.blend", out="westhub/westboss/pass1", rules=WBOSS_RULES, hand=WBOSS_HAND,
@@ -989,9 +992,10 @@ LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_ke
 # Clear the painted teeth at the ground-level joins. The solid path surfaces and decorative trim use their own rules.
 for _level, _kind, _names in (
     ("zoohub", "grass", ("zoohubpath", "zoohubpath6", "zoopathjoiner", "hubpath02")),
+    ("tazhub", "grass", ("tazfern08", "tazfern08a", "tazfern08b", "tazfern09")),
     ("safari", "grass", ("pestsaf06", "grassedge2", "grassedge4", "grassjoiner3", "grassjoiner4")),
     ("rcsafari", "grass", ("pestsaf06", "grassedge2", "grassedge4", "grassjoiner3", "grassjoiner4")),
-    ("icedome", "snow", tuple("snowturf" + n for n in ("01", "02", "09c", "16", "25", "31", "34", "40", "43", "44", "46"))),
+    ("icedome", "snow", ("snowentrance01", "snowentrance02") + tuple("snowturf" + n for n in ("01", "02", "09c", "16", "25", "31", "34", "40", "43", "44", "46"))),
     ("rcicedome", "snow", tuple("snowturf" + n for n in ("01", "02", "09c", "16", "25", "31", "34", "40", "43", "44", "46"))),
     ("aqua", "cap", ("orangeyelledge07", "orangeyelledge08", "orangeyelledge09")),
 ):

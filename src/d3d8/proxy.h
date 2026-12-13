@@ -125,6 +125,7 @@ void merge_state_changed(void);
 void merge_stage_state(DWORD stage, DWORD type, DWORD value);
 int merge_is_2d(IDirect3DDevice8 *dev);
 int merge_ready(void);
+int textures_prop_shadow(UINT64 hash);
 int textures_from_cutscene(IDirect3DBaseTexture8 *t);
 void merge_each(IDirect3DDevice8 *dev, void (*batch)(IDirect3DDevice8 *, IDirect3DBaseTexture8 *, UINT, UINT, UINT));
 void merge_vb_created(IDirect3DVertexBuffer8 *vb);

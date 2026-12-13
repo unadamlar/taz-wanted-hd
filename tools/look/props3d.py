@@ -450,20 +450,23 @@ def star_tier(centre, radius, drop, bands, points=10, depth=0.38, thick=0.08, ph
     return P, np.repeat(n, 3, 0), np.array(C)
 
 
-def starbush(base, height, radius, bands, rng, points=10):
-    """A reimagined spiky plant: stacked crisp star tiers that narrow upward over a dark stem, the top one a star spike."""
-    base = np.asarray(base, float)
-    up = np.array([0, 1.0, 0])
-    tiers = int(np.clip(round(height / radius * 2) + 2, 3, 5))
+def starbush(base, height, radius, bands, rng):
+    """Overlapping rosette of curled blades, retaining the star plant's purple and lilac."""
+    purple, lilac = bands[0][0], bands[1][0]
     parts = []
-    p, n = _tube(np.array([base, base + up * 0.6 * height]), np.array([0.12, 0.08]) * radius, 8)
-    parts.append((p, n, np.tile(np.clip(np.asarray(bands[0][0], float) * 0.3, 0, 1), (len(p), 1))))
-    for i in range(tiers):
-        f = i / max(tiers - 1, 1)  # 0 bottom, 1 top
-        R = radius * (1 - 0.6 * f)  # each tier shows a broad band of itself past the one above
-        y = height * (0.4 + 0.58 * f)
-        drop = height * (0.2 - 0.04 * f) if i < tiers - 1 else height * 0.28  # the top tier is a peaked spike
-        parts.append(star_tier(base + up * y, R, drop, bands, points, phase=rng.uniform(0, 2 * np.pi), thick=0.07))
+    phase = rng.uniform(0, 2 * np.pi)
+    for layer, count in enumerate((10, 8, 5)):
+        for i in range(count):
+            angle = phase + 2 * np.pi * (i + rng.uniform(-0.12, 0.12)) / count
+            side = np.array([-np.sin(angle), 0, np.cos(angle)])
+            reach = radius * (1 - 0.29 * layer) * rng.uniform(0.82, 1.04)
+            rise = height * (0.50 + 0.25 * layer) * rng.uniform(0.88, 1.06)
+            axis = np.array([reach * np.cos(angle), rise, reach * np.sin(angle)])
+            length = np.linalg.norm(axis)
+            tint = (purple * (0.70 + 0.13 * layer) + lilac * (0.04 + 0.04 * layer)) * rng.uniform(0.82, 1.12)
+            parts.append(leaf(base, axis / length, side, length, radius * (0.60 - 0.10 * layer),
+                              tint, droop=rng.uniform(0.23, 0.35) / (1 + layer), cup=0.36, steps=6))
+        phase += 2.4
     return _faces(*zip(*parts))
 
 
@@ -978,3 +981,67 @@ def hang_moss(colour, xs, depth, rng):
         parts.append(_moss_curtain(x, rng.uniform(-0.04, 0.08) * H, 0.09 * H, L, w, rng.uniform(0.04, 0.07) * H, t0, tip, rng, rows=6))
 
     return _faces(*zip(*parts))
+
+
+def verge(faces, snow):
+    """Follow the foot of the cliff along the sandy shoulder, and the snowy upper edge of hedges."""
+    rng = np.random.default_rng(128)
+    flat, walls = set(), {}
+    for p, uv, label in faces:
+        wall = 'snowentrance' in label if snow else 'wwrock' in label
+        for a, b in zip(p, np.roll(p, 1, axis=0)):
+            key = tuple(sorted((tuple(a.round(1)), tuple(b.round(1)))))
+            if wall:
+                walls[key] = p.mean(0)[1]
+            else:
+                flat.add(key)
+
+    # Round snow scallops, or low sandstone chips with a flattened crown.
+    parts = []
+    az = np.linspace(0, 2 * np.pi, 9 if snow else 7)
+    for edge in sorted(flat.intersection(walls)):
+        a, b = np.array(edge)
+        mid = (a[1] + b[1]) / 2
+        if (walls[edge] < mid) != snow:
+            continue
+        length = np.linalg.norm(b - a)
+        if length < 10 or abs(a[1] - b[1]) > length * 0.58:
+            continue
+        count = int(np.ceil(length / (31 if snow else 108)))
+        for j in range(count):
+            if not snow and rng.random() < 0.34:
+                continue
+            centre = a + (b - a) * (j + rng.uniform(0.3, 0.7)) / count
+            for k in range(3):
+                if snow and k:
+                    along = (b - a) / length
+                    root = centre - [0, rng.uniform(20, 72), 0]
+                    for sign in (-1, 1):
+                        side = np.cross(along, [0, 1, 0]) * sign
+                        tilt = rng.uniform(-0.75, 0.75)
+                        axis = along * tilt + side * 0.52 - [0, 0.72, 0]
+                        axis /= np.linalg.norm(axis)
+                        cross = np.cross(side, axis)
+                        colour = (0.05, rng.uniform(0.35, 0.55), 0.08)
+                        parts.append(leaf(root, axis, cross / np.linalg.norm(cross), rng.uniform(42, 65),
+                                          rng.uniform(24, 42), colour, droop=0.1, steps=4))
+                    continue
+                if snow:
+                    r = rng.uniform(24, 35)
+                    offset = (0, -6, 0)
+                    colour = np.array([0.96, 0.99, 1])
+                else:
+                    r = rng.uniform(22, 47) if not k else rng.uniform(6, 21)
+                    offset = (0, 0, 0) if not k else (rng.uniform(-39, 39), -2, rng.uniform(-39, 39))
+                    colour = np.array([0.82, 0.45, 0.27]) * rng.uniform(0.78, 1.15)
+                height = r * rng.uniform(0.47, 0.74)
+                angle = az + rng.uniform(0, 2 * np.pi)
+                rim = np.c_[np.sin(angle), np.zeros_like(az), np.cos(angle)]
+                rim *= rng.uniform(0.78, 1.18, (len(az), 1))
+                rim[-1] = rim[0]
+                profile = [(0, -1), (0.85, -0.5), (1, 0), (0.8, 0.62), (0.46, 0.91), (0, 1)] if snow else [(0.8, -1), (1, 0), (0.61, 0.85), (0, 1)]
+                grid = np.array([centre + offset + rim * (r * w) + [0, h * height, 0] for w, h in profile])
+                p, n, c = _sheet(grid[:, ::-1], colour, wrap=True)
+                parts.append((p, n, c * (0.86 + 0.14 * n[:, 1:2])))
+    if parts:
+        return _faces(*zip(*parts))

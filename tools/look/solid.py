@@ -313,14 +313,20 @@ def chain_on_cards(pos, uv, col):
 def on_card(P, N, pos, uv, col, size, tiled=None):
     """Moves plate() corners onto a game card given as triangles; the texture repeats where the card's uvs do.
     tiled: whether P is one texture repeat (default: if it stays within 0..1)."""
+    # A strip can include stitches with no texture area. They cannot place a 3D point.
+    a, e1, e2 = uv[:, 0], uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+    det = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
+    good = np.abs(det) > 1e-10
+    if not good.all():
+        if not good.any():
+            return [np.empty((0, k)) for k in (3, 3, 2, 3)]
+        pos, uv, col, a, e1, e2, det = (x[good] for x in (pos, uv, col, a, e1, e2, det))
     parts = []
     tiled = (P[:, 0].max() <= 1.001, P[:, 1].max() <= 1.001) if tiled is None else (tiled, tiled)
     copies = range(int(math.floor(uv[..., 0].min() + 1e-6)), int(math.ceil(uv[..., 0].max() - 1e-6))) if tiled[0] else (0,)
     kv = math.floor(uv[..., 1].min() + 1e-6) if tiled[1] else 0  # a card whose v runs over 1..2 still uses the texture once
     for k in copies:
         q = P[:, :2] + [k, kv]
-        a, e1, e2 = uv[:, 0], uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
-        det = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
         rel = q[:, None] - a[None]
         l1 = (rel[..., 0] * e2[:, 1] - rel[..., 1] * e2[:, 0]) / det
         l2 = (e1[:, 0] * rel[..., 1] - e1[:, 1] * rel[..., 0]) / det
@@ -477,7 +483,7 @@ def islands(pos):
     return [np.array(g) for g in groups.values()]
 
 
-def rounded(pos, uv, tex, levels=2):
+def rounded(pos, uv, tex, levels=2, fixed_rims=False):
     """A low-poly model subdivided smooth, resized to its old bounds: corner positions, normals, uvs, texture index."""
     vs, inv = np.unique(np.round(pos.reshape(-1, 3), 2), axis=0, return_inverse=True)
     me = bpy.data.meshes.new("solid_soft")
@@ -491,6 +497,12 @@ def rounded(pos, uv, tex, levels=2):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bmesh.ops.join_triangles(bm, faces=bm.faces, cmp_uvs=True, cmp_materials=True, angle_face_threshold=math.radians(35),
                              angle_shape_threshold=math.radians(70))
+    if fixed_rims:
+        # Open rings meet the transparent slide sections, still drawn by the game.
+        crease = bm.verts.layers.float.new("crease_vert")
+        for v in bm.verts:
+            if v.is_boundary:
+                v[crease] = 1.0
     bm.to_mesh(me)
     bm.free()
     me.shade_smooth()
@@ -509,7 +521,8 @@ def rounded(pos, uv, tex, levels=2):
     cu = np.empty(len(e.loops) * 2, np.float32); e.uv_layers[0].data.foreach_get("uv", cu)
     p = co.reshape(-1, 3)[vi[lt]].astype(np.float64)
     lo, hi, plo, phi = vs.min(0), vs.max(0), p.min(0), p.max(0)
-    p = (p - (plo + phi) / 2) * (hi - lo) / np.maximum(phi - plo, 1e-6) + (lo + hi) / 2
+    if not fixed_rims:
+        p = (p - (plo + phi) / 2) * (hi - lo) / np.maximum(phi - plo, 1e-6) + (lo + hi) / 2
     out = p, cn.reshape(-1, 3)[lt], cu.reshape(-1, 2)[lt], mi.repeat(3)
     ob.evaluated_get(dg).to_mesh_clear()
     bpy.data.objects.remove(ob)

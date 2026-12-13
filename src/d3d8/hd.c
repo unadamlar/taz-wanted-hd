@@ -68,7 +68,7 @@ static struct { UINT64 hash; float p[3], r; } *swaps; static UINT nswaps;
 static struct solid { UINT64 key, tex; UINT proto; } *solids; static UINT nsolids;
 static UINT64 solid_tex[256]; static UINT nsolid_tex; // sorted
 static int cmp_u64(const void *a, const void *b) { UINT64 x = *(const UINT64 *)a, y = *(const UINT64 *)b; return x < y ? -1 : x > y; }
-static struct { UINT proto; float world[12]; } solid_done[128]; static UINT ndone; // already drawn this frame
+static struct { UINT proto; float world[12]; int casts; } solid_done[128]; static UINT ndone, previous_solids; // already drawn this frame
 static IDirect3DTexture9 *light_tex;
 static int skin_mat = -1, has_glass;
 static float origin[3]; // where this load's additions are shifted to
@@ -675,7 +675,7 @@ void hd_unload(void)
     skin_mat = -1, has_glass = 0, npaints = 0;
     free(lights), free(glows), lights = NULL, glows = NULL, nlights = nglows = 0, light_grid[3] = 0;
     free(swaps), swaps = NULL, nswaps = 0;
-    free(solids), solids = NULL, nsolids = nsolid_tex = ndone = 0;
+    free(solids), solids = NULL, nsolids = nsolid_tex = ndone = previous_solids = 0;
     free(mats), free(binds), free(hides), free(protos), free(subs), free(runs), free(chunks), free(vis);
     mats = NULL, binds = NULL, hides = NULL, protos = NULL, subs = NULL, runs = NULL, chunks = NULL, vis = NULL;
     nmats = nbinds = nhides = nshades = nprotos = nchunks = 0;
@@ -1635,7 +1635,22 @@ void hd_cmap_prop(hd_dev d, struct IDirect3DVertexBuffer9 *v, int type, unsigned
     IDirect3DDevice9_DrawPrimitive(d, (D3DPRIMITIVETYPE)type, start, count);
 }
 
-void hd_cmap_end(hd_dev d) { shadow_done(d); }
+void hd_cmap_end(hd_dev d)
+{
+    // Use the rounded mesh itself, once per placement, before the next frame reuses the list.
+    for (UINT i = 0; i < previous_solids; i++) {
+        if (!solid_done[i].casts) continue;
+        const struct proto *q = &protos[solid_done[i].proto];
+        vs_constants(d, cclip, solid_done[i].world);
+        IDirect3DDevice9_SetVertexDeclaration(d, d_world);
+        IDirect3DDevice9_SetVertexShader(d, v_world_z);
+        IDirect3DDevice9_SetStreamSource(d, 0, vb, 0, 36);
+        IDirect3DDevice9_SetIndices(d, ib);
+        for (UINT s = q->sub0; s < q->sub0 + q->nsub; s++)
+            IDirect3DDevice9_DrawIndexedPrimitive(d, D3DPT_TRIANGLELIST, q->base, 0, q->nv, subs[s].first, subs[s].count / 3);
+    }
+    shadow_done(d);
+}
 
 // --- game surfaces ------------------------------------------------------------------------------
 static void make_wmat(struct wmat *e, UINT64 hash)
@@ -1781,11 +1796,15 @@ int hd_solid_proto(unsigned long long key, unsigned long long tex)
 }
 
 // A model is several game draws: the first one seen at a transform draws it all.
-int hd_solid_claim(int proto, const float *world)
+int hd_solid_claim(int proto, const float *world, int casts)
 {
     for (UINT i = 0; i < ndone; i++)
         if (solid_done[i].proto == (UINT)proto && !memcmp(solid_done[i].world, world, 48)) return 0;
-    if (ndone < 128) solid_done[ndone].proto = proto, memcpy(solid_done[ndone++].world, world, 48);
+    if (ndone < 128) {
+        solid_done[ndone].casts = casts;
+        solid_done[ndone].proto = proto;
+        memcpy(solid_done[ndone++].world, world, 48);
+    }
     return 1;
 }
 
@@ -2074,6 +2093,7 @@ void hd_frame_end(hd_dev d)
     if (redirected) hd_post(d);
     unbind_common(d);
     post_done = additions_done = prepass_done = sky_done = 0;
+    previous_solids = ndone;
     ndone = 0;
     if (hd_live_door_shadows()) finish_door_shadows();
     check_reload(d);

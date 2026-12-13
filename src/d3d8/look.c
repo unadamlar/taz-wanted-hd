@@ -377,9 +377,12 @@ static void char_shadows(IDirect3DDevice8 *dev)
             for (int c = 0; c < NCHAR; c++) if (chars[c].game == e->shader) bones = chars[c].bones;
             hd_cmap_draw(d, d3d9_vb(e->vb), e->stride, e->type, e->start, e->count, e->m[0], lc[0], bones);
         }
-        if (loaded_scene == 0) for (UINT i = 0; i < nrecs; i++) {
+        for (UINT i = 0; i < nrecs; i++) {
             struct rec *e = &recs[i];
-            if (!e->shader && e->vb) hd_cmap_prop(d, d3d9_vb(e->vb), e->type, e->start, e->count, e->m[0]);
+            if (e->shader || !e->vb) continue;
+            float dx = e->m[0][3] - ctr[0], dy = e->m[1][3] - ctr[1], dz = e->m[2][3] - ctr[2];
+            if (loaded_scene == 0 || dx * dx + dy * dy + dz * dz < 2300 * 2300)
+                hd_cmap_prop(d, d3d9_vb(e->vb), e->type, e->start, e->count, e->m[0]);
         }
         hd_cmap_end(d);
         IDirect3DDevice8_EndScene(dev);
@@ -472,7 +475,7 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
     if (proto < 0) return 0;
     float rows[3][4];
     world_rows(dev, rows);
-    if (!hd_solid_claim(proto, rows[0])) return loaded_scene != 0;
+    if (!hd_solid_claim(proto, rows[0], loaded_scene >= 3 && textures_prop_shadow(tex))) return loaded_scene != 0;
     merge_flush(dev);
     if (hd_prepass_needed()) prepass(dev);
     hd_solid_draw(d3d9_device(dev), proto, rows[0]);
@@ -673,8 +676,10 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     float rows[3][4];
     world_rows(dev, rows);
     // Market stall, canopy and posts travel together across the snow.
-    if (loaded_scene == 0 && rows[0][3] > 19000 && rows[0][3] < 21000 &&
-        (raw == 0xbc608184f5880e29ULL || raw == 0x23c99acd4ecb84f3ULL || raw == 0xb20a7bff22312eddULL))
+    int stall = loaded_scene == 0 && rows[0][3] > 19000 && rows[0][3] < 21000 &&
+        (raw == 0xbc608184f5880e29ULL || raw == 0x23c99acd4ecb84f3ULL || raw == 0xb20a7bff22312eddULL);
+    // Placed props can move or break. The static level already casts its own shadow.
+    if (stall || (loaded_scene >= 3 && zwrite && !blend && (rows[0][3] || rows[1][3] || rows[2][3]) && textures_prop_shadow(raw)))
         record_caster(dev, 0, type, start, count, rows[0]);
     if (loaded_scene == PLANET_LOOK && hd_live_door_shadows()) planet_door_shadow(dev, raw, type, start, count, rows[0]);
     if (attached) {
