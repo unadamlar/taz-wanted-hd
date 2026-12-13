@@ -562,6 +562,11 @@ static void pull_in(float *c, float full)
 // mouse, so the eye is tilted by the same step, as it is turned.
 static void __cdecl camera_update(BYTE *cam)
 {
+    // The gameplay camera adjustments push the save-slot view inside the booths.
+    if (SCENE == 1) {
+        CAMERA_UPDATE(cam);
+        return;
+    }
     float *c = (float *)cam, before = heading(c + 8, c + 12), t = (GetTickCount() - mouse_time) / 1000.f;
     DWORD flags = *(DWORD *)(cam + 0x74);
     int hold = mouse_led && settings.wasd && settings.mouse && !(flags & 0x44);
