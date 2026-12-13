@@ -25,6 +25,7 @@ c() { # file entry profile name [defines]
     tr -d '\r' < "$T/$n.out" >> "$out"
 }
 c scene.hlsl vs_world vs_3_0 vs_world
+c scene.hlsl vs_world vs_3_0 vs_set MOVING_SET
 c scene.hlsl vs_world vs_3_0 vs_world_float AT_WATERLINE
 c scene.hlsl vs_inst vs_3_0 vs_inst
 c scene.hlsl vs_inst vs_3_0 vs_water WATER_SURFACE
@@ -42,6 +43,7 @@ c scene.hlsl ps_char_depth ps_3_0 ps_char_depth
 c scene.hlsl ps_world ps_3_0 ps_world
 c scene.hlsl ps_scenery ps_3_0 ps_scenery
 c scene.hlsl ps_world ps_3_0 ps_world_mat MATERIAL
+c scene.hlsl ps_world ps_3_0 ps_set MATERIAL MOVING_SET
 c scene.hlsl ps_world ps_3_0 ps_world_mat2 MATERIAL MATERIAL2
 c scene.hlsl ps_inst ps_3_0 ps_inst
 c scene.hlsl ps_inst ps_3_0 ps_inst_tiled TILED

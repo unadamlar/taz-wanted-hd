@@ -438,6 +438,8 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
     BYTE *v;
     UINT64 tex = textures_bound_hash(0);
     if (api || !n || !hd_solid_texture(tex)) return 0;
+    // The side-on wall set passes overhead in the two wide shots.
+    if (loaded_scene == 0 && tex == 0x5e917596a96c6d2bULL && real_view._33 < 0.9f) return 0;
     IDirect3DDevice8_GetVertexShader(dev, &fvf);
     if (fvf != 0x152 || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return 0;
     UINT64 key = 0xcbf29ce484222325ULL;
@@ -454,12 +456,12 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
     if (proto < 0) return 0;
     float rows[3][4];
     world_rows(dev, rows);
-    if (!hd_solid_claim(proto, rows[0])) return 1;
+    if (!hd_solid_claim(proto, rows[0])) return loaded_scene != 0;
     merge_flush(dev);
     if (hd_prepass_needed()) prepass(dev);
     hd_solid_draw(d3d9_device(dev), proto, rows[0]);
     merge_state_changed();
-    return 1;
+    return loaded_scene != 0; // the opening dresses moving sets, keeping their original surfaces
 }
 
 // The floating logs share the replaced trees' bark, but only they draw it through a world matrix.
@@ -824,17 +826,18 @@ void look_frame(IDirect3DDevice8 *dev)
     hd_set_paused(settings.exe_known && GAME_STATE == 3);
     merge_frame(dev);
     int scene = settings.exe_known ? look_scene(SCENE) : -1;
+    if (scene == 0 && !opening()) scene = -1;
     struct IDirect3DDevice9 *d = d3d9_device(dev);
     if (level) read_camera(), hd_frame_end(d);
     if (hd_loaded() && (scene != loaded_scene || !level)) hd_unload(), merge_reset(), loaded_scene = -1;
     if (level && !suspended && !hd_loaded()) hd_story(d, opening());
-    if (level && !hd_loaded() && scene >= 1 && (scene != loaded_scene || hd_lost())) {
+    if (level && !hd_loaded() && scene >= 0 && (scene != loaded_scene || hd_lost())) {
         loaded_scene = scene; // tried once per scene: scenes without data use the shared grade
         // Planet X's data is where it sits in the Taz hub
         hd_set_origin(scene != PLANET_LOOK || SCENE == 18 ? 0 : 42619.57f, scene != PLANET_LOOK ? 0 : SCENE == 3 ? 81649.812f : SCENE == 8 ? 73662.359f : SCENE == 13 ? 51583.773f : 0, 0);
         if (hd_load(d, scene)) merge_reset();
     }
-    if (scene < 1) loaded_scene = -1;
+    if (scene < 0) loaded_scene = -1;
     if (remaster()) char_shadows(dev);
     else drop_recs();
     m.look += ticks() - t0;

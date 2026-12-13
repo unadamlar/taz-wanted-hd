@@ -87,8 +87,8 @@ static struct { char name[32]; IDirect3DTexture9 *t; } texs[MAX_TEX];
 static UINT ntexs;
 
 // Shaders, vertex declarations
-static IDirect3DVertexShader9 *v_world, *v_inst, *v_water, *v_world_float, *v_wind, *v_grass, *v_world_z, *v_inst_z, *v_grass_z, *v_sky, *v_quad, *v_char_z, *v_prop;
-static IDirect3DPixelShader9 *p_space, *p_glass, *p_glass_frame, *p_depth, *p_world, *p_mat, *p_mat2, *p_tiled, *p_inst, *p_card, *p_grass, *p_water, *p_sky, *p_char, *p_glow;
+static IDirect3DVertexShader9 *v_world, *v_set, *v_inst, *v_water, *v_world_float, *v_wind, *v_grass, *v_world_z, *v_inst_z, *v_grass_z, *v_sky, *v_quad, *v_char_z, *v_prop;
+static IDirect3DPixelShader9 *p_space, *p_glass, *p_glass_frame, *p_depth, *p_world, *p_set, *p_mat, *p_mat2, *p_tiled, *p_inst, *p_card, *p_grass, *p_water, *p_sky, *p_char, *p_glow;
 static IDirect3DPixelShader9 *p_shadow_depth, *p_char_depth;
 static IDirect3DPixelShader9 *p_bright, *p_down, *p_up, *p_final, *p_story, *p_ao, *p_blur, *p_ao_up;
 static IDirect3DPixelShader9 *p_zeppelin_field, *p_scenery, *p_highlights, *p_opening;
@@ -353,6 +353,7 @@ static int update_shaders(hd_dev d, int release_only)
 } while (0)
 #define VS(var, code) MAKE(Vertex, var, code)
 #define PS(var, code) MAKE(Pixel, var, code)
+    VS(v_set, vs_set); PS(p_set, ps_set);
     VS(v_world, vs_world); VS(v_inst, vs_inst); VS(v_water, vs_water); VS(v_world_float, vs_world_float); VS(v_wind, vs_inst_wind); VS(v_grass, vs_grass);
     VS(v_world_z, vs_world_depth); VS(v_inst_z, vs_inst_depth); VS(v_grass_z, vs_grass_depth); VS(v_sky, vs_sky); VS(v_quad, vs_quad); VS(v_char_z, vs_char_depth); VS(v_prop, vs_prop);
     PS(p_depth, ps_depth); PS(p_world, ps_world); PS(p_mat, ps_world_mat); PS(p_mat2, ps_world_mat2); PS(p_tiled, ps_inst_tiled); PS(p_inst, ps_inst); PS(p_card, ps_card);
@@ -847,6 +848,9 @@ static int take_preview(hd_dev d, const D3DVIEWPORT9 *v)
     return 1;
 }
 
+static DWORD clear_colour;
+void hd_clear_colour(unsigned long rgb) { clear_colour = rgb; }
+
 void hd_redirect(hd_dev d)
 {
     if (redirected || post_done || scene_no < 0 || !make_targets(d)) return;
@@ -864,7 +868,7 @@ void hd_redirect(hd_dev d)
     if (!preview) IDirect3DDevice9_SetViewport(d, &v); // a preview clears all of it: the bloom reaches past its part
     // Alpha starts at 1 and only character draws write it (hd_char_alpha): the bloom leaves them out.
     IDirect3DDevice9_SetRenderState(d, D3DRS_COLORWRITEENABLE, 8);
-    IDirect3DDevice9_Clear(d, 0, NULL, D3DCLEAR_TARGET, 0xff000000, 1.0f, 0);
+    IDirect3DDevice9_Clear(d, 0, NULL, D3DCLEAR_TARGET, 0xff000000 | (scene_no == 0 ? clear_colour : 0), 1.0f, 0);
     IDirect3DDevice9_SetRenderState(d, D3DRS_COLORWRITEENABLE, 7);
     IDirect3DDevice9_SetViewport(d, &v);
     redirected = 1;
@@ -1675,7 +1679,7 @@ static IDirect3DBaseTexture9 *world_material(hd_dev d, unsigned long long hash)
     }
     IDirect3DDevice9_SetPixelShaderConstantF(d, 16, e->c[0], e->n * 3);
     IDirect3DDevice9_SetPixelShaderConstantF(d, 22, e->w[0], e->n);
-    IDirect3DDevice9_SetPixelShader(d, e->n == 2 ? p_mat2 : p_mat);
+    IDirect3DDevice9_SetPixelShader(d, e->n == 2 ? p_mat2 : scene_no == 0 ? p_set : p_mat);
     return e->paint;
 }
 
@@ -1715,7 +1719,7 @@ IDirect3DBaseTexture9 *hd_world_quick(hd_dev d, const float *world, unsigned lon
         IDirect3DDevice9_SetVertexShaderConstantF(d, 10, world, 3);
     }
     IDirect3DDevice9_SetVertexDeclaration(d, d_world);
-    IDirect3DDevice9_SetVertexShader(d, v_world);
+    IDirect3DDevice9_SetVertexShader(d, scene_no == 0 ? v_set : v_world);
     IDirect3DBaseTexture9 *art = world_material(d, hash), *base = NULL;
     if (paint && art && SUCCEEDED(IDirect3DDevice9_GetTexture(d, 0, &base)) && base)
         IDirect3DDevice9_SetTexture(d, 0, art);

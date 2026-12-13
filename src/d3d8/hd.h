@@ -18,6 +18,7 @@ int hd_lost(void);                      // since the last call, a Reset dropped 
 int hd_hidden(unsigned long long hash); // a game texture whose world draws are dropped
 int hd_shade(unsigned long long hash);  // a baked shadow decal, dropped everywhere
 
+void hd_clear_colour(unsigned long rgb); // exposed corners of the opening's tilted backdrop
 void hd_redirect(hd_dev d);             // the game's next 3D draws land in our HDR target
 void hd_rebind(hd_dev d, int on_bb);    // the game set a target: the back buffer again, or its own
 int hd_redirected(void);

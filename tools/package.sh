@@ -16,6 +16,9 @@ cp build/d3d8.dll package/install.sh "$out/"
 if [ "$#" = 3 ]; then
     test -f "$2/look/scene01/scene.bin"
     cp -r "$2/fingerprints.tsv" "$2/textures" "$2/videos" "$2/meshes" "$2/look" "$out/taz-hd/"
+    if [ ! -f "$out/taz-hd/look/scene00/scene.bin" ]; then
+        python3 tools/look/opening.py "$out/taz-hd/look"
+    fi
     mkdir "$out/taz-hd/dxvk"
     cp "$3/x32/d3d9.dll" "$out/taz-hd/dxvk/dxvk-d3d9.dll"
     cp "$3/LICENSE" "$out/taz-hd/dxvk/LICENSE.txt"

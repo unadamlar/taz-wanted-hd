@@ -56,7 +56,15 @@ float3 to_gamma(float3 c)  { return pow(max(c, 0.00001), 1 / 2.2); }
 struct WorldIn { float4 p : POSITION; float3 n : NORMAL; float4 c : COLOR0; float2 uv : TEXCOORD0; };
 struct InstIn  { float4 p : POSITION; float3 n : NORMAL; float4 c : COLOR0; float2 uv : TEXCOORD0;
                  float4 r0 : TEXCOORD1; float4 r1 : TEXCOORD2; float4 r2 : TEXCOORD3; };
-struct V2P     { float4 p : POSITION; float2 uv : TEXCOORD0; float4 wp : TEXCOORD1; float3 n : TEXCOORD2; float4 c : COLOR0; };
+struct V2P     { float4 p : POSITION; float2 uv : TEXCOORD0; float4 wp : TEXCOORD1; float3 n : TEXCOORD2; float4 c : COLOR0;
+#ifdef MOVING_SET
+    float3 local : TEXCOORD3;
+    float3 local_n : TEXCOORD4;
+    float3 row0 : TEXCOORD5;
+    float3 row1 : TEXCOORD6;
+    float3 row2 : TEXCOORD7;
+#endif
+};
 
 float4 clip_of(float3 w)
 {
@@ -68,11 +76,18 @@ float4 WATERLINE : register(c16);
 
 V2P vs_world(WorldIn i)
 {
-    V2P o;
+    V2P o = (V2P)0;
     float4 q = float4(i.p.xyz, 1);
     float3 w = float3(dot(WORLD[0], q), dot(WORLD[1], q), dot(WORLD[2], q));
 #ifdef AT_WATERLINE
     w.y = max(w.y, WATERLINE.x);  // drawn after the water, so what floats below it would show through
+#endif
+#ifdef MOVING_SET
+    o.local = i.p.xyz;
+    o.local_n = i.n;
+    o.row0 = WORLD[0].xyz;
+    o.row1 = WORLD[1].xyz;
+    o.row2 = WORLD[2].xyz;
 #endif
     o.n = float3(dot(WORLD[0].xyz, i.n), dot(WORLD[1].xyz, i.n), dot(WORLD[2].xyz, i.n));
     o.p = clip_of(w);
@@ -86,7 +101,7 @@ V2P vs_world(WorldIn i)
 
 V2P vs_inst(InstIn i)
 {
-    V2P o;
+    V2P o = (V2P)0;
     float4 q = float4(i.p.xyz, 1);
     float3 w = float3(dot(i.r0, q), dot(i.r1, q), dot(i.r2, q));
     float3 root = float3(i.r0.w, i.r1.w, i.r2.w);
@@ -325,7 +340,15 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
 #ifdef MATERIAL
     float m = bind_mask(tex.rgb, MWEIGHT, MASK);
     float3 ma, mn;
+#ifdef MOVING_SET
+    // The opening moves entire streets past the camera. Keep the paving on the street.
+    // The flowers have green painted behind them. Replace just that green with grass.
+    if (MASK.x == 1) m = smoothstep(0.06, 0.24, tex.g - max(tex.r, tex.b));
+    material(i.local, normalize(i.local_n), ma, mn);
+    mn = normalize(float3(dot(i.row0, mn), dot(i.row1, mn), dot(i.row2, mn)));
+#else
     material(i.wp.xyz, n, ma, mn);
+#endif
     albedo = lerp(game, ma * TINT.rgb * (MASK.x > 3.5 ? game : 1), m);  // mask 4: the game's paint with this grain
     nor = normalize(lerp(n, mn, m));
     spec = m * (1 - MAT.z);
