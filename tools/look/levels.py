@@ -978,6 +978,11 @@ LEVELS["frontend"].update(out="menufix/pass1", desaturate=0.0,
                           # half the light shades the paint itself, so the white fridge is not full white inside the igloo
                           char_keep=1.0, char_fill=(0.34, 0.26, 0.14), water_color="#1450e6", water_clarity=0.45, hold_shade=0.5,
                           tints=dict(LEVELS["frontend"]["tints"], leaves=(1.25, 1.6, 0.8), leaf_core=(1.25, 1.6, 0.8)))
+# The three save booths have black vertex paint even on textured walls.
+LEVELS["frontend"]["booth_floor"] = ((-4300, -310, 500), (-2900, -295, 1500))
+for _wall in ("ruin03", "ruin05", "tempwall"):
+    LEVELS["frontend"]["rebuilt_regions"]["frontend/textures/" + _wall] = dict(
+        bounds=((-4400, -550, 0), (-2000, 550, 1900)), fill=(0.68, 0.53, 0.66))
 LEVELS["frontend"]["look"]["grade"]["bloom"] = 0.0
 LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_keep=ZOO_REBUILT_KEEP)
 

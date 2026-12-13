@@ -237,7 +237,8 @@ static void build_sub(BYTE *frontend, struct sub *s, void (*callback)(int *))
     if (!page) return;
     *(DWORD *)(page + 0x124) |= 1;           // as Game Options sets its page up (FUN_00547220, FUN_005472b0)
     *(DWORD *)(page + 0x124) = (*(DWORD *)(page + 0x124) & ~0x3f00u) | 0x800;
-    BYTE *title = GAME_ALLOC(0x38c, "taz-hd", 0, 0x1001);
+    // The Controls list fills the page and its first row already names it.
+    BYTE *title = s == &keys ? NULL : GAME_ALLOC(0x38c, "taz-hd", 0, 0x1001);
     if (title) {
         TEXT_BOX(title);
         for (int i = 0; i < 2; i++) COLOUR(title + 0x380 + i * 4, 0xff, 0, 0xff, 0xff);

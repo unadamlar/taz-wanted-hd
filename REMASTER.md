@@ -16,8 +16,11 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
   The island now has one continuous grass edge along the bank. The orange teeth are blended out and the
   blue rocks keep their grass on top. The low tree crowns sit below the Two-Player floor.
   Checked Start Game through initials, both options pages, Two-Player, Records and Extras at 1920×1080
-  under Proton. The dark recesses behind Taz on the initials screen also appear in Original 2002.
-  Captures and export log are in `extracted/look/reports/menu-1213/`.
+  under Proton. Original 2002 paints the save booth interiors black. Remaster now brings out the wall
+  textures and shades the floor under Taz. A shallow shelf follows the waterline with patches of foam.
+  It replaces the lower pool's automatic foam, which crossed the dock supports. The Controls page uses
+  its first row as the heading to avoid overlapping text. Also checked all three save positions, Graphics,
+  Controls and Destruction. Captures and export logs are in `extracted/look/reports/menu-1213/`.
 
 - Blender look test, zoo hub, three art passes: `extracted/look/pass3/` is the current best
   (`final-B-pass2-vs-pass3.jpg`, `final-A-pass2-vs-pass3.jpg`, `final-C-strip.jpg`). The user likes the direction.

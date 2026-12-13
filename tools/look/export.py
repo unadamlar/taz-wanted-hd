@@ -523,6 +523,10 @@ for o in props:
         kit.round_water_bank(o.data, SC)
         o.data.materials[0] = bpy.data.materials.new("kit_pond_bank")
     p, n, c, uv, m = tris_of(o, True)
+    if "bank" in LEVEL and o.name == "kit_water_foam":
+        # The lower pool has its own shoreline. Automatic foam cuts across the jetty.
+        keep = (p[:, 1].reshape(-1, 3).min(1) > 0).repeat(3)
+        p, n, c, uv, m = p[keep], n[keep], c[keep], uv[keep], m[keep]
     if "treehouse_floor" in LEVEL and o.name.startswith("kit_crown_") and p[:, 2].min() > 0:
         # Keep the two low crowns under the planks, including their moving leaves.
         p[:, 1] -= max(0, p[:, 1].max() - LEVEL["treehouse_floor"])
@@ -1745,6 +1749,15 @@ def bevel_prop(triangles, width):
     return p, n, u
 
 
+if "booth_floor" in LEVEL:
+    # The first two thresholds are solid black, without a texture to relight.
+    lo, hi = LEVEL["booth_floor"]
+    p = np.concatenate([f for f, _ in game_faces(lambda l: l == "untextured")
+                        if ((f >= lo) & (f <= hi)).all()]) + [0, 1, 0]
+    place_static("thresholds", p, np.tile([0, 1, 0], (len(p), 1)), np.zeros((len(p), 2)),
+                 np.tile([.57, .29, .16], (len(p), 1)), MAT_ID["dirt"])
+
+
 for label, region in LEVEL.get("rebuilt_regions", {}).items():
     # Some scenery shares its paint with distant terrain or moving props. Replace only captured
     # static draws in this region, and keep any triangles from the same draw that lie outside it.
@@ -1765,7 +1778,11 @@ for label, region in LEVEL.get("rebuilt_regions", {}).items():
         if bevel:
             for p, u in zip(dp[inside], du[inside]):
                 prop_faces[tuple(sorted(tuple(np.round(q, 2)) for q in p))] = (p, u)
-        p, u, c = dp[~inside], du[~inside], dc[~inside]
+        if "fill" in region:
+            p, u, c = dp, du, dc
+            c[inside] = np.maximum(c[inside], region["fill"])
+        else:
+            p, u, c = dp[~inside], du[~inside], dc[~inside]
         if not len(p):
             p, u, c = np.zeros((1, 3, 3)), np.zeros((1, 3, 2)), np.ones((1, 3, 3))  # a zero-area draw hides this piece
         n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
@@ -2286,11 +2303,14 @@ for label in sorted(tex_hash):
 edge_paint = {}
 if "bank" in LEVEL:
     label = LEVEL["bank"]
-    # The island shore runs left to right. Its wall shares the lawn's exact top edge.
-    rim = sorted({tuple(v) for face, uv in game_faces(lambda l: l == label)
-                  for v, (_, t) in zip(face, uv) if t > 0.99})
-    p, n, c = props3d.bank(np.array(rim))
+    # The island shore runs left to right. Follow the actual edges at both heights.
+    faces = game_faces(lambda l: l == label)
+    def edge(t):
+        return np.array(sorted({tuple(v) for face, uv in faces for v, (_, y) in zip(face, uv) if y == t}))
+    p, n, c = props3d.bank(edge(1))
     place_static("bank", p, n, np.zeros((len(p), 2)), c, MAT_ID["d_moss"])
+    for mat, (p, n, c), uv in props3d.shore(edge(0)):
+        place_static(mat + "_shore", p, n, uv, c, MAT_ID[mat])
     # Preserve the orange shading by height without the repeating painted teeth.
     rgba = game_rgba(label)
     rgba[:] = rgba.mean(axis=1, keepdims=True)

@@ -514,12 +514,17 @@ def fringe(edge, bands, widths, thick, curl, tip):
     return np.r_[P, p], np.r_[np.repeat(n, 3, 0), nn], np.r_[np.array(C), np.tile(body, (len(p), 1))]
 
 
-def bank(rim):
-    """Sweep a rolled grass edge along the shoreline, sharing corners across bends."""
-    line = np.vstack([np.linspace(a, b, int(np.linalg.norm(b - a) / 10), endpoint=False)
+def _bank_line(rim):
+    line = np.vstack([np.linspace(a, b, int(np.linalg.norm(b - a) / 8), endpoint=False)
                       for a, b in zip(rim, rim[1:])] + [rim[-1:]])
     out = np.cross([0, 1, 0], np.gradient(line, axis=0))
     out /= np.linalg.norm(out, axis=1, keepdims=True)
+    return line, out
+
+
+def bank(rim):
+    """Sweep a rolled grass edge along the shoreline, sharing corners across bends."""
+    line, out = _bank_line(rim)
     x = line[:, 0]
     depth = 1 + 0.14 * np.sin(x / 32) + 0.09 * np.cos(x / 13)
     grid = np.array([line + out * z + np.outer(depth * y, [0, 1, 0])
@@ -527,6 +532,24 @@ def bank(rim):
     colours = np.array([[69, 111, 29], [81, 132, 28], [91, 147, 32], [78, 130, 23],
                         [64, 110, 22], [83, 91, 27], [129, 73, 29]]) / 255
     return _sheet(grid, colours[:, None, :])
+
+
+def shore(foot):
+    """Wet earth at the waterline, a shallow shelf and broken foam along the outside edge."""
+    line, out = _bank_line(foot)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+    swell = 1 + .21 * np.sin(s / 62) + .11 * np.cos(s / 19)
+    def row(z, y):
+        return line + out * (swell * z)[:, None] + np.outer(swell * y, [0, 1, 0])
+    grid = np.array([row(-4, 13), row(2, 9), row(6, 4), row(10, 0), row(22, -4), row(55, -14), row(120, -60), row(195, -170)])
+    colours = np.array([[255, 164, 64], [245, 152, 64], [180, 99, 45], [109, 68, 47],
+                        [83, 180, 193], [54, 160, 216], [32, 96, 206], [16, 51, 185]]) / 255
+    bed = _sheet(grid, colours[:, None, :])
+    yield "prop", bed, np.zeros((len(bed[0]), 2))
+    width = np.clip(12 + 10 * np.sin(s / 26) + 6 * np.cos(s / 11), 0.1, 26)
+    foam = _sheet(np.array([row(10, 1), row(10 + width, 1)]), np.array([.82, 1, 1]))
+    uv = np.stack([np.c_[s / 100, np.full_like(s, v), s * 0] for v in (.79, .04)])
+    yield "foam", foam, _sheet(uv, 1)[0][:, :2]
 
 
 def painted_turf(triangles, uvs, normals, depth, grass, soil, rng):
