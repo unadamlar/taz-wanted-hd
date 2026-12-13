@@ -1626,6 +1626,15 @@ void hd_cmap_draw(hd_dev d, struct IDirect3DVertexBuffer9 *v, unsigned stride, i
     IDirect3DDevice9_DrawPrimitive(d, (D3DPRIMITIVETYPE)type, start, count);
 }
 
+void hd_cmap_prop(hd_dev d, struct IDirect3DVertexBuffer9 *v, int type, unsigned start, unsigned count, const float *world)
+{
+    vs_constants(d, cclip, world);
+    IDirect3DDevice9_SetVertexDeclaration(d, d_world);
+    IDirect3DDevice9_SetVertexShader(d, v_world_z);
+    IDirect3DDevice9_SetStreamSource(d, 0, v, 0, 36);
+    IDirect3DDevice9_DrawPrimitive(d, (D3DPRIMITIVETYPE)type, start, count);
+}
+
 void hd_cmap_end(hd_dev d) { shadow_done(d); }
 
 // --- game surfaces ------------------------------------------------------------------------------
@@ -1726,7 +1735,7 @@ IDirect3DBaseTexture9 *hd_world_quick(hd_dev d, const float *world, unsigned lon
         int sky = hash == 0x093ea1449ce33e1fULL, snow = hash == 0xcca84d6574779a09ULL, hills = hash == 0x26db8b2ab759b8e9ULL;
         if (sky || snow || hills) {
             IDirect3DDevice9_SetPixelShader(d, p_backdrop);
-            IDirect3DDevice9_SetPixelShaderConstantF(d, 26, ((float[4]){ snow, hills }), 1);
+            IDirect3DDevice9_SetPixelShaderConstantF(d, 26, ((float[4]){ snow, hills, eye[0] > 19000 ? 0.727f - view[1][2] : 0 }), 1);
         }
         IDirect3DDevice9_SetVertexShaderConstantF(d, 16, ((float[4]){ sky || hills ? 1.18f : 1, hills ? 1.12f : 1 }), 1);
     }

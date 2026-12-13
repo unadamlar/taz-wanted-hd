@@ -331,8 +331,15 @@ float3 held_by(float3 c, float exposure, float contrast) { return unfilm(c, cont
 
 float3 held(float3 c) { return held_by(c, HOLD.y, HOLD.z); }
 
+float cloud(float2 q)
+{
+    float d = min(length(q * float2(0.60, 1.6)) - 0.19, length(q + float2(0.05, 0.08)) - 0.155);
+    d = min(d, length(q - float2(0.12, -0.045)) - 0.125);
+    return 1 - smoothstep(-0.02, 0.01, d);
+}
+
 // Keep the distant ridges blue and carry clouds through the tilt down to the snow market.
-float4 ps_backdrop(V2P i) : COLOR
+float4 ps_backdrop(V2P i, float2 vpos : VPOS) : COLOR
 {
     float3 c = tex2D(BASE, i.uv).rgb;
     if (EMIT.y > 0) {
@@ -340,12 +347,13 @@ float4 ps_backdrop(V2P i) : COLOR
         c = lerp(c, float3(0.29, 0.61, 0.73) + c.g * 0.36, haze * 0.68);
     }
     if (EMIT.x > 0) {
-        float3 ray = normalize(i.wp.xyz - EYE.xyz);
-        float2 p = ray.xz / max(ray.y, 0.1);
-        float2 q = frac(p * float2(0.49, 0.78) + 0.33) - 0.5;
-        float d = min(length(q * float2(0.60, 1.6)) - 0.19, length(q + float2(0.05, 0.08)) - 0.155);
-        d = min(d, length(q - float2(0.12, -0.045)) - 0.125);
-        c = lerp(c, float3(0.91, 0.97, 1), (1 - smoothstep(-0.02, 0.01, d)) * smoothstep(0.23, 0.72, ray.y));
+        // A cut joins two different cameras in mid-sky. Start the market tilt from the same cloud layer.
+        float2 p = (vpos + 0.5) * SCREEN.xy + float2(0, EMIT.z * 0.96);
+        float layer = cloud((p - float2(0.30, 0.37)) * float2(1.45, 1.65));
+        layer += 0.8 * cloud((p - float2(0.86, 0.18)) * float2(-1.9, 2.45));
+        layer += 0.6 * cloud((p - float2(0.71, 0.65)) * float2(2.2, 3.1));
+        layer += 0.4 * cloud((p - float2(0.07, 0.78)) * float2(-3.1, 3.6));
+        c = lerp(c, float3(0.91, 0.97, 1), layer);
     }
     return float4(c * 1.16, 1);
 }

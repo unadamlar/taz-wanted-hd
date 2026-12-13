@@ -8,6 +8,9 @@ from pathlib import Path
 from random import Random
 from struct import pack
 
+import numpy as np
+import props3d
+
 root = Path(sys.argv[1])
 out = root / "scene00"
 (out / "tex").mkdir(parents=True, exist_ok=True)
@@ -240,56 +243,62 @@ for key in (0x85A4A76D24F3C9F3, 0xAA58C4ACCBA87D9D):
     attach(key, 0x5E917596A96C6D2B)
 
 
-# Blossom patches on the sloping grass, located by the centre of each moving quad.
-def flowers(key, tex, x, y, z, upright):
-    for k in range(5):
-        a = k * tau / 5
-        dx, dz = 65 * cos(a), 51 * sin(a)
-        px, py, pz = x + dx, y, z + dz
-        h = 88 + 19 * sin(3 * a)
-        turn(px, py, pz, [(-108, 6), (h, 4)], 0x297935, 6)
-        oval(px + 14, py + 32, pz, 24, 10, 0x73B028, depth=0.54)
-        col = (0xFF354D, 0xFFBE26, 0xFAF2DF, 0x6274FF, 0xFF6383)[k]
-        for j in range(5):
-            angle = j * tau / 5
-            oval(px + 22 * cos(angle), py + h, pz + 22 * sin(angle), 17, 12, col)
-        oval(px, py + h + 8, pz, 16, 13, 0xFFCF25)
-    attach(key, tex, upright)
+# Each hillside rotates with its set. Grow the gameplay flowers along the local ground normal.
+def flowers(key, tex, centre, normal):
+    up = np.array(normal) / np.linalg.norm(normal)
+    right = np.cross(up, [1, 0, 0])
+    right /= np.linalg.norm(right)
+    basis = np.array([right, up, np.cross(right, up)])
+    palette = [(0.96, 0.06, 0.09), (0.98, 0.72, 0.08), (0.94, 0.92, 0.83), (0.14, 0.24, 0.95)]
+    verts, indices = parts[0]
+    petals = Random(key)
+    for k, (x, z) in enumerate(((-82, -18), (18, 54), (92, -45), (-12, -75))):
+        h = 47 + 13 * sin(k * 4)
+        turn(x, 0, z, [(-52, 4), (h, 2)], 0x478035, 6)
+        pos, normals, rgb = props3d.flower(
+            np.array([x, h, z]), 42 + 7 * cos(k * 4), palette[k], (0.95, 0.8, 0.2), petals, cheap=True, round_=True
+        )
+        colours = (np.clip(rgb, 0, 1) ** (1 / 2.2) * 255).round().astype(int) @ [65536, 256, 1]
+        indices.extend(range(len(verts), len(verts) + len(pos)))
+        verts.extend(zip(pos, normals, colours))
+    positions, normals, colours = zip(*verts)
+    verts[:] = zip(centre + np.array(positions) @ basis, np.array(normals) @ basis, colours)
+    attach(key, tex)
 
 
 tex = 0x180CCEEB81EE6DD7
-flowers(0x984BEC501EDFAA5C, tex, 374, -199, 1112, True)
-flowers(0xCA1ECB09EA52A408, tex, 1882, -582, -1253, True)
-flowers(0x26269E6D6409ACFA, tex, -1146, -360, -593, False)
-flowers(0xAB2FDB90A25F072F, tex, 3279, -364, -593, False)
+flowers(0x984BEC501EDFAA5C, tex, (374, -1112, -199), (0.434, -0.587, 0.684))
+flowers(0xCA1ECB09EA52A408, tex, (1882, 1253, -582), (0.809, 0.0, 0.588))
+flowers(0x26269E6D6409ACFA, tex, (-1146, -360, -593), (0.001, 0.674, -0.739))
+flowers(0xAB2FDB90A25F072F, tex, (3279, -364, -593), (0.001, 0.674, -0.739))
 tex = 0x959E78096309F843
-flowers(0xD458EBCA04ADAD95, tex, 499, -686, 1501, True)
-flowers(0x0479E319986C4F26, tex, 1002, -718, 1112, True)
-flowers(0x68925E01CDA2C661, tex, 1193, 152, -1253, True)
-flowers(0x0B44072472C25E32, tex, 1276, -2405, 1663, True)
-flowers(0xD0F8D698990FF686, tex, 624, -362, -593, False)
-flowers(0xA14371BA4581CDB0, tex, 1066, -362, -593, False)
-flowers(0x4FE828E103166A8F, tex, -3359, -358, -593, False)
-flowers(0x4EDE232AB172152D, tex, -704, -361, -593, False)
-flowers(0x8B4471FE5DD4CF27, tex, -2916, -359, -593, False)
+flowers(0xD458EBCA04ADAD95, tex, (499, -1501, -686), (0.465, -0.684, 0.562))
+flowers(0x0479E319986C4F26, tex, (1002, -1112, -718), (0.59, -0.587, 0.554))
+flowers(0x68925E01CDA2C661, tex, (1193, 1253, 152), (0.637, 0.0, 0.771))
+flowers(0x0B44072472C25E32, tex, (1276, -1663, -2405), (0.681, -0.718, 0.141))
+flowers(0xD0F8D698990FF686, tex, (624, -362, -593), (0.001, 0.674, -0.739))
+flowers(0xA14371BA4581CDB0, tex, (1066, -362, -593), (0.001, 0.674, -0.739))
+flowers(0x4FE828E103166A8F, tex, (-3359, -358, -593), (0.001, 0.674, -0.739))
+flowers(0x4EDE232AB172152D, tex, (-704, -361, -593), (0.001, 0.674, -0.739))
+flowers(0x8B4471FE5DD4CF27, tex, (-2916, -359, -593), (0.001, 0.674, -0.739))
 tex = 0xEC0EFAF7441A3589
-flowers(0xF0B696944412A838, tex, -382, 894, -1002, True)
-flowers(0x083417BAE7B9D362, tex, -133, 173, 890, True)
+flowers(0xF0B696944412A838, tex, (-382, 1002, 894), (0.248, -0.062, 0.967))
+flowers(0x083417BAE7B9D362, tex, (-133, -890, 173), (0.312, -0.533, 0.787))
 tex = 0x7E1131553D98C9F3
-flowers(0x0F33F8BF9779EAAB, tex, -367, -416, 1663, True)
-flowers(0x2077E9E1CB1B3468, tex, 2115, 2599, 1753, True)
+flowers(0x0F33F8BF9779EAAB, tex, (-367, -1663, -416), (0.253, -0.726, 0.639))
+flowers(0x2077E9E1CB1B3468, tex, (2115, -1753, 2599), (0.561, -0.457, 0.69))
 tex = 0x3C27DDB6650BCF31
-flowers(0x12D4F6FBD77C5596, tex, 3279, -181, -316, False)
-flowers(0xCE63C78BBC291086, tex, -1146, -177, -316, False)
-flowers(0xED04E17AC1F02B36, tex, 1509, -179, -316, False)
+flowers(0x12D4F6FBD77C5596, tex, (3279, -181, -316), (0.001, 0.96, -0.281))
+flowers(0xCE63C78BBC291086, tex, (-1146, -177, -316), (0.001, 0.96, -0.281))
+flowers(0xED04E17AC1F02B36, tex, (1509, -179, -316), (0.001, 0.96, -0.281))
 tex = 0xE1C32DE446E24D8D
-flowers(0x7E085A3543C172AE, tex, 2836, -364, -593, False)
-flowers(0x2E11BA1DB34302BB, tex, -703, -177, -316, False)
-flowers(0xFB95DCA8A2FF2ABF, tex, 2394, -180, -316, False)
-flowers(0x708DE4C1310FA9BA, tex, -261, -361, -593, False)
-flowers(0x9AA1B70463099E41, tex, 624, -178, -316, False)
-flowers(0x9AA1FE087BABDB9E, tex, -3358, -175, -316, False)
-flowers(0x9BA1EBF6490269E1, tex, 1952, -179, -316, False)
+flowers(0x7E085A3543C172AE, tex, (2836, -364, -593), (0.001, 0.674, -0.739))
+flowers(0x2E11BA1DB34302BB, tex, (-703, -177, -316), (0.001, 0.96, -0.281))
+flowers(0xFB95DCA8A2FF2ABF, tex, (2394, -180, -316), (0.001, 0.96, -0.281))
+flowers(0x708DE4C1310FA9BA, tex, (-261, -361, -593), (0.001, 0.674, -0.739))
+flowers(0x9AA1B70463099E41, tex, (624, -178, -316), (0.001, 0.96, -0.281))
+flowers(0x9AA1FE087BABDB9E, tex, (-3358, -175, -316), (0.001, 0.96, -0.281))
+flowers(0x9BA1EBF6490269E1, tex, (1952, -179, -316), (0.001, 0.96, -0.281))
 
 # Paris promenade.
 for x in (275, 1710, 2530, 3260):

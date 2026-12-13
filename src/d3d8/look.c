@@ -318,18 +318,20 @@ int look_char_draw(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE type, UINT start, UIN
     return 0;
 }
 
-static void record_char(IDirect3DDevice8 *dev, DWORD shader, D3DPRIMITIVETYPE type, UINT start, UINT count)
+static void record_caster(IDirect3DDevice8 *dev, DWORD shader, D3DPRIMITIVETYPE type, UINT start, UINT count, const float *world)
 {
     DWORD cull;
     IDirect3DVertexBuffer8 *vb;
     UINT stride;
     IDirect3DDevice8_GetRenderState(dev, D3DRS_CULLMODE, &cull);
-    if (cull == D3DCULL_CW || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return;
+    if ((!world && cull == D3DCULL_CW) || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return;
     IDirect3DVertexBuffer8_Release(vb);
+    if (world && stride != 36) return;
     struct rec *e = add_rec();
     if (!e) return;
     e->vb = vb, e->shader = shader, e->stride = stride, e->start = start, e->count = count, e->type = type;
-    IDirect3DDevice8_GetVertexShaderConstant(dev, 0, e->m, 96);
+    if (world) memcpy(e->m, world, 48);
+    else IDirect3DDevice8_GetVertexShaderConstant(dev, 0, e->m, 96);
 }
 
 // The characters' sun map for the next frame, from the draws recorded in this one.
@@ -345,6 +347,7 @@ static void char_shadows(IDirect3DDevice8 *dev)
     if (invert(vc, inv)) {
         for (UINT i = 0; i < nrecs; i++) {
             struct rec *e = &recs[i];
+            if (!e->shader) continue;
             for (int y = 0; y < 4; y++)
                 for (int x = 0; x < 4; x++)
                     e->m[88 + y][x] = inv[y][0] * e->m[92][x] + inv[y][1] * e->m[93][x] + inv[y][2] * e->m[94][x] + inv[y][3] * e->m[95][x];
@@ -365,6 +368,7 @@ static void char_shadows(IDirect3DDevice8 *dev)
         const float (*clip)[4] = (const float (*)[4])hd_cmap_clip();
         for (UINT i = 0; i < nrecs; i++) {
             struct rec *e = &recs[i];
+            if (!e->shader) continue;
             float lc[4][4];
             for (int a = 0; a < 4; a++)
                 for (int b = 0; b < 4; b++) lc[a][b] = clip[a][0] * e->m[88][b] + clip[a][1] * e->m[89][b] + clip[a][2] * e->m[90][b] + clip[a][3] * e->m[91][b];
@@ -372,6 +376,10 @@ static void char_shadows(IDirect3DDevice8 *dev)
             int bones = 3;
             for (int c = 0; c < NCHAR; c++) if (chars[c].game == e->shader) bones = chars[c].bones;
             hd_cmap_draw(d, d3d9_vb(e->vb), e->stride, e->type, e->start, e->count, e->m[0], lc[0], bones);
+        }
+        if (loaded_scene == 0) for (UINT i = 0; i < nrecs; i++) {
+            struct rec *e = &recs[i];
+            if (!e->shader && e->vb) hd_cmap_prop(d, d3d9_vb(e->vb), e->type, e->start, e->count, e->m[0]);
         }
         hd_cmap_end(d);
         IDirect3DDevice8_EndScene(dev);
@@ -610,7 +618,7 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
         hd_invalidate();
         if (hd_prepass_needed()) prepass(dev);
         if (!hd_additions_done()) hd_additions(d), merge_state_changed();
-        if (api == 0) record_char(dev, shader, type, start, count);
+        if (api == 0) record_caster(dev, shader, type, start, count, NULL);
         return solid_globe(dev, api, type, start, count);
     }
     if ((shader & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW) return hd_sprite_swap(d, textures_bound_hash(0)), 0;
@@ -655,6 +663,10 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     if (op0 != D3DTOP_MODULATE2X || a1 != D3DTA_TEXTURE || op1 != D3DTOP_DISABLE || !textures_bound(0) || tt) return quick_restore(dev), 0;
     float rows[3][4];
     world_rows(dev, rows);
+    // Market stall, canopy and posts travel together across the snow.
+    if (loaded_scene == 0 && rows[0][3] > 19000 && rows[0][3] < 21000 &&
+        (raw == 0xbc608184f5880e29ULL || raw == 0x23c99acd4ecb84f3ULL || raw == 0xb20a7bff22312eddULL))
+        record_caster(dev, 0, type, start, count, rows[0]);
     if (loaded_scene == PLANET_LOOK && hd_live_door_shadows()) planet_door_shadow(dev, raw, type, start, count, rows[0]);
     if (attached) {
         quick_restore(dev);
