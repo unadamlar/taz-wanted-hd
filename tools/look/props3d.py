@@ -1041,9 +1041,8 @@ def hedge(faces):
         grid = np.stack([centre + taper * width * u,
                          (top + bottom) / 2 + taper * (top - bottom) / 2 * v,
                          np.broadcast_to(path, wave.shape)], axis=2)
-        shade = np.interp(v, [-1, -0.5, 0.12, 0.6, 1], [0.51, 0.83, 1, 0.81, 0.5])
-        shade = shade + 0.048 * wave + 0.065 * np.tanh(3 * band) + 0.035 * scallop
-        colour = shade[..., None] * [0.31, 0.62, 0.31]
+        shade = np.interp(v, [-1, -0.6, -0.1, 0.35, 0.7, 1], [0.55, 0.85, 1, 1, 0.69, 0.5])
+        colour = (shade + 0.02 * wave)[..., None] * [0.42, 0.73, 0.23]
         parts.append(_sheet(grid[:, ::-1], colour[:, ::-1], wrap=True))
     foliage, parts = _faces(*zip(*parts)), []
     for edge in sorted(walls & tops):

@@ -2463,10 +2463,11 @@ if args.level in ("icedome", "grandc", "westhub"):
     faces = game_faces(lambda l: l.rsplit("/", 1)[-1].startswith(prefixes), with_labels=True, original_names=True, static_only=True)
     if snowy:
         (p, n, c), verge = props3d.hedge(faces)
-        put_tex("hedge", dds.mips(edges.hedge_tile()), b"DXT1")
-        MATS["hedge"] = ("hedge", False, OPAQUE, TRIPLANAR | TWO_SIDED, 340, (1.55, 1.55, 1.55), 0.7, 0, 0)
+        put_tex("hedge", dds.mips(edges.hedge_paint()), b"DXT1")
+        MATS["hedge"] = ("hedge", False, OPAQUE, TWO_SIDED, 0, (1.55, 1.55, 1.55), 0.7, 0, 0)
         MAT_ID["hedge"] = len(MAT_ID)
-        place_static("hedge", p, n, np.zeros((len(p), 2)), c, MAT_ID["hedge"])
+        uv = np.c_[(p[:, 2] - 130) / 1180, (-2190 - p[:, 1]) / 300]
+        place_static("hedge", p, n, uv, c, MAT_ID["hedge"])
     else:
         verge = props3d.verge(faces)
     if verge is not None:

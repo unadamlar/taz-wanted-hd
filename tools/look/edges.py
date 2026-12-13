@@ -176,20 +176,24 @@ def relief(faces, field, kind, repeat):
     return tuple(np.concatenate(items) for items in zip(*parts)) if parts else None
 
 
-def hedge_tile():
-    """Overlapping pairs of leaves with a little light across each fold."""
-    rng = np.random.default_rng(358)
-    tile = np.full((512, 512), 0.72)
-    y, x = np.mgrid[-34:35, -34:35]
-    for cx, cy in rng.integers(0, 512, (740, 2)):
-        ix = (cy + y) % 512, (cx + x) % 512
-        tilt = rng.uniform(-np.pi, np.pi)
-        light = rng.uniform(0.74, 0.92)
-        for side in (-1, 1):
-            t = tilt + side * rng.uniform(0.45, 0.86)
-            u = (x * np.cos(t) + y * np.sin(t)) / rng.uniform(16, 32)
-            v = (y * np.cos(t) - x * np.sin(t)) / rng.uniform(6, 10)
-            mask = smoothstep(0, 0.25, 1 - (2 * u - 1) ** 2 - v ** 2)
-            shade = light + 0.11 * (u - 0.5) + 0.026 * np.tanh(v * 6)
-            tile[ix] += (shade - tile[ix]) * mask
-    return np.repeat(tile[..., None], 3, axis=2).astype(np.float32)
+def hedge_paint():
+    """One painted strip for the length of the snow bank."""
+    y, x = np.mgrid[:256, :1024]
+    # Two overlapping rows of broad, irregular lobes leave the middle open.
+    paint = np.full(x.shape, 0.81)
+    for row, value in ((84, 0.92), (174, 0.68)):
+        border = row + 14 * np.sin(x / 53) + 10 * np.cos(x / 21) + 5 * np.sin(x / 9)
+        mask = smoothstep(-3, 3, (border - y) if row == 84 else (y - border))
+        paint += (value - paint) * mask
+
+    # Paired brush strokes, each with a curved spine and pointed ends.
+    for cx, cy, tilt, size in [(111, 121, -0.5, 23), (295, 148, 0.4, 17), (461, 107, -0.3, 24),
+                               (685, 141, 0.6, 21), (843, 113, -0.6, 16), (958, 165, 0.2, 20)]:
+        for side, length in ((-1, size), (1, size * 0.74)):
+            angle = tilt + side * 0.72
+            u = ((x - cx) * np.sin(angle) - (y - cy) * np.cos(angle)) / length
+            v = ((x - cx) * np.cos(angle) + (y - cy) * np.sin(angle)) / length
+            arc = u * (1 - u)
+            mask = smoothstep(0, 0.06, arc * 0.8 - abs(v + side * arc * 0.42))
+            paint += (0.97 - paint) * mask
+    return np.repeat(paint[..., None], 3, axis=2).astype(np.float32)
