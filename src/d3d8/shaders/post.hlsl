@@ -132,3 +132,16 @@ float4 ps_ao_up(Quad i) : COLOR
     }
     return sum / max(total, 1e-6);
 }
+
+// Scenes without a lighting pack are already in display space. Keep fades and ink outlines intact.
+float4 ps_story(Quad i) : COLOR
+{
+    float2 t = TEXEL_SRC.xy * 1.5;
+    float3 c = tex2D(SRC, i.uv).rgb;
+    float3 soft = (tex2D(SRC, i.uv + t).rgb + tex2D(SRC, i.uv - t).rgb
+                 + tex2D(SRC, i.uv + float2(t.x, -t.y)).rgb + tex2D(SRC, i.uv - float2(t.x, -t.y)).rgb) * 0.25;
+    c = saturate(c + clamp((c - soft) * 0.32, -0.025, 0.025));
+    c = lerp(c, smoothstep(0, 1, c), 0.32);
+    float l = dot(c, float3(0.2126, 0.7152, 0.0722));
+    return float4(saturate(lerp(l, c, 1.12)), 1);
+}

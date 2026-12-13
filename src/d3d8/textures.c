@@ -424,13 +424,13 @@ static DWORD WINAPI load_missing(void *arg)
 
 // HD textures were switched in game. Loaded replacements are kept while off, so switching back is quick;
 // textures first seen while off are loaded now.
-void textures_apply(void)
+void textures_apply(int load)
 {
     static HANDLE loading;
     EnterCriticalSection(&lock);
     rebind = 1;
     LeaveCriticalSection(&lock);
-    if (!settings.hd_textures || !real_CreateTexture) return;
+    if (!load || !settings.hd_textures || !real_CreateTexture) return;
     if (loading && WaitForSingleObject(loading, 0) == WAIT_TIMEOUT) return;
     if (loading) CloseHandle(loading);
     loading = CreateThread(NULL, 0, load_missing, NULL, 0, NULL);

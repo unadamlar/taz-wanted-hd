@@ -19,7 +19,8 @@ What it does
   current one.
 - Sees further: scenery and objects in the distance stay visible instead of popping in (Draw
   Distance: Original, Far or Very Far).
-- F11 switches between the original graphics and the new ones, for comparing.
+- F11 cycles Remaster, HD and Original 2002, including during cutscenes and loading screens.
+  With look=0 it switches between HD and Original 2002.
 - Quicksave (F5) and quickload (F9) anywhere in a level. The quicksave lasts until you leave the
   level or quit the game; the game's own save slots work as before.
 

@@ -67,7 +67,8 @@ him as he is.
   need for the 2002 config tool.
 - Quicksave (F5) and quickload (F9) anywhere in a level.
 - Menu text uses the original speed by default. Choose 1× to 4× in Game Options.
-- F11 flips between the original graphics and the new ones while you play.
+- F11 cycles Remaster, HD and Original 2002, including during cutscenes and loading screens.
+  With look=0 it switches between HD and Original 2002.
 
 <sub>How these were taken: in the game, with the mod. Original is everything the mod adds turned
 off (HD textures, anti-aliasing, smoothing, models, Draw Distance Original) at 1024x768, scaled to
@@ -146,7 +147,7 @@ Settings are saved in `taz-hd.ini` in the game folder. F12 saves a screenshot to
 | Look around | Middle click |
 | Map (in levels) | Tab |
 | Quicksave / quickload | F5 / F9 |
-| Original / HD graphics | F11 |
+| Remaster / HD / Original 2002 | F11 |
 
 Gamepad (Xbox-style, plugged in before or during the game): left stick moves, right stick turns and
 tilts the camera, A jumps, B spins, Y bites, X rants, LB and RB swing the camera, either trigger

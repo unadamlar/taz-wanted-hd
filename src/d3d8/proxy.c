@@ -77,13 +77,13 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice8 *dev, CONST RECT *src, CONST
     static int scene = -1;
     if (settings.exe_known && SCENE != scene) log_line("scene %d", scene = SCENE);
     if (!settings.passthrough) {
+        video_frame(dev);
         look_frame(dev);
         textures_frame();
         if (settings.exe_known) controls_frame();
         settings_frame();
         drawdist_frame();
         menu_frame();
-        video_frame(dev);
         overlay_frame(dev);
         screenshot_frame(dev);
         capture_frame();

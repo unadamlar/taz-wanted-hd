@@ -148,7 +148,7 @@ void video_frame(IDirect3DDevice8 *dev)
     }
     if (fresh) {
         EnterCriticalSection(&lock);
-        int i = *hd_dir ? slot_of(video_no, want) : -1;
+        int i = settings.hd_textures && *hd_dir ? slot_of(video_no, want) : -1;
         if (i >= 0) upload(dev, &hd_tex, hd_w, hd_h, slots[i].px);
         LeaveCriticalSection(&lock);
         if (i < 0) upload(dev, &small_tex, frame_w, frame_h, frame); // upscaled frame missing or late

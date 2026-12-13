@@ -45,7 +45,7 @@ int outro_music_held(void);
 void overlay_toast(const char *msg);
 extern DWORD textures_changed; // Direct3D textures taz.exe has created or freed so far
 void widescreen_apply(void);
-void textures_apply(void);
+void textures_apply(int load);
 void textures_reset(IDirect3DDevice8 *dev);
 void overlay_reset(IDirect3DDevice8 *dev);
 void display_install(IDirect3DDevice8 *dev);
@@ -96,7 +96,6 @@ void look_vb_freed(IDirect3DVertexBuffer8 *vb);
 void look_after_draw(IDirect3DDevice8 *dev);
 void look_present_ms(double ms);
 const D3DMATRIX *look_camera(D3DTRANSFORMSTATETYPE t, const D3DMATRIX *m, D3DMATRIX *tmp);
-int look_remaster_available(void);
 int look_enabled(void);
 int settings_remaster_chosen(void);
 void look_set_remaster(int on);

@@ -5,7 +5,7 @@ remaster's deep blue with a soft light, and the characters and logos keep their 
 """
 import os, sys
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 NAMES = ("splash", "splash02", "splash04", "splash5")
 WHITE_BACKDROP = "splash"  # its checker's white squares are cut off from the border by the lilac ones
@@ -53,12 +53,27 @@ def regrade(rgb, white_backdrop=False):
     return rgb * (1 - mask[..., None]) + new * mask[..., None]
 
 
+def badge(image, name):
+    # Stay above the level name and clear of the vertical film strip on the left.
+    draw = ImageDraw.Draw(image)
+    w, h = image.size
+    x, y = round(w * 0.92), round(h * (0.32 if name == "splash04" else 0.65))
+    font = ImageFont.truetype("DejaVuSans-BoldOblique.ttf", round(w * 0.022))
+    left = x - round(draw.textlength("REMASTER", font)) - 76
+    for dy, colour in ((10, "#071033"), (0, "#ffcb38")):
+        draw.polygon([(left + 20, y - 44 + dy), (x, y - 44 + dy),
+                      (x - 20, y + 44 + dy), (left, y + 44 + dy)], colour)
+    draw.text(((left + x) // 2, y), "REMASTER", font=font, anchor="mm", fill="#101b49")
+
+
 def main(src, look):
     out = os.path.join(look, "screens", "splshscr", "splashpc")
     os.makedirs(out, exist_ok=True)
     for n in NAMES:
         rgb = np.asarray(Image.open(os.path.join(src, "splshscr", "splashpc", n + ".png")).convert("RGB"), np.float32) / 255
-        Image.fromarray((regrade(rgb, n == WHITE_BACKDROP) * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, n + ".png"), compress_level=6)
+        image = Image.fromarray((regrade(rgb, n == WHITE_BACKDROP) * 255 + 0.5).astype(np.uint8))
+        badge(image, n)
+        image.save(os.path.join(out, n + ".png"), compress_level=6)
 
 
 if __name__ == "__main__":

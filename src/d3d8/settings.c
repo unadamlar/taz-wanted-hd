@@ -226,7 +226,7 @@ void setting_step(int i, int dir)
     else if (!strcmp(it->key, "mouse_sensitivity")) settings.mouse = atoi(v);
     else if (!strcmp(it->key, "aim_assist")) settings.aim_assist = atoi(v);
     else if (!strcmp(it->key, "controls")) settings.wasd = strcmp(v, "classic") != 0, controls_apply();
-    else if (!strcmp(it->key, "hd_textures")) settings.hd_textures = atoi(v), textures_apply();
+    else if (!strcmp(it->key, "hd_textures")) settings.hd_textures = atoi(v), textures_apply(1);
     else if (!strcmp(it->key, "antialiasing")) settings.antialiasing = atoi(v), display_change(0, 0, settings.vsync);
     else if (!strcmp(it->key, "vsync")) settings.vsync = atoi(v), display_change(0, 0, settings.vsync);
     else if (!strcmp(it->key, "resolution")) {
@@ -235,9 +235,7 @@ void setting_step(int i, int dir)
     }
 }
 
-// F11 cycles three looks for comparing: Remaster (the level's look data), HD (the mod's textures and models on
-// the game's renderer) and Original 2002. Nothing is saved and nothing reloads; a scene without look data
-// shows HD for Remaster and keeps the choice for the next scene that has it.
+// F11 is temporary and follows the player across scene changes.
 enum { REMASTER, HD, ORIGINAL };
 
 static int chosen = REMASTER;
@@ -246,7 +244,7 @@ int settings_remaster_chosen(void) { return chosen == REMASTER && look_enabled()
 void settings_frame(void)
 {
     static int shown = HD, hd_textures, smooth, hd_models, taz_style, draw;
-    int can = look_remaster_available(), pressed = key_pressed(VK_F11);
+    int can = look_enabled(), pressed = key_pressed(VK_F11);
     if (pressed) {
         if (chosen == ORIGINAL) chosen = REMASTER;
         else if (chosen == REMASTER && can) chosen = HD;
@@ -261,7 +259,7 @@ void settings_frame(void)
         } else if (shown == ORIGINAL) {
             settings.hd_textures = hd_textures, settings.smooth = smooth, settings.hd_models = hd_models, settings.taz_style = taz_style, settings.draw = draw;
         }
-        if (now == ORIGINAL || shown == ORIGINAL) textures_apply();
+        textures_apply(shown == ORIGINAL); // rebind loading screens even between HD and Remaster
         shown = now;
         log_line("graphics: %s", now == REMASTER ? "remaster" : now == HD ? "hd" : "original");
     }

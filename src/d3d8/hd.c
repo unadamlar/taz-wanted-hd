@@ -90,7 +90,7 @@ static UINT ntexs;
 static IDirect3DVertexShader9 *v_world, *v_inst, *v_water, *v_world_float, *v_wind, *v_grass, *v_world_z, *v_inst_z, *v_grass_z, *v_sky, *v_quad, *v_char_z, *v_prop;
 static IDirect3DPixelShader9 *p_space, *p_glass, *p_glass_frame, *p_depth, *p_world, *p_mat, *p_mat2, *p_tiled, *p_inst, *p_card, *p_grass, *p_water, *p_sky, *p_char, *p_glow;
 static IDirect3DPixelShader9 *p_shadow_depth, *p_char_depth;
-static IDirect3DPixelShader9 *p_bright, *p_down, *p_up, *p_final, *p_ao, *p_blur, *p_ao_up;
+static IDirect3DPixelShader9 *p_bright, *p_down, *p_up, *p_final, *p_story, *p_ao, *p_blur, *p_ao_up;
 static IDirect3DPixelShader9 *p_zeppelin_field;
 static IDirect3DVertexDeclaration9 *d_world, *d_inst, *d_quad, *d_char;
 static int atoc;
@@ -99,7 +99,7 @@ static int atoc;
 static IDirect3DSurface9 *hdr_ms, *z_depth, *smap_color, *cmap_color;
 static IDirect3DSurface9 *preview; // a map preview's target: its pass goes to the top left of the plain HDR texture
 static D3DVIEWPORT9 pvp;          // and covers this much of it
-static struct target hdr, zt, zq, aq[2], ao, bloom[NBLOOM]; // zq, aq: quarter size; ao: back at half size
+static struct target story, hdr, zt, zq, aq[2], ao, bloom[NBLOOM]; // zq, aq: quarter size; ao: back at half size
 static IDirect3DTexture9 *smap, *cmap;
 static IDirect3DSurface9 *smap_depth, *cmap_depth;
 static int color_shadows;
@@ -360,7 +360,7 @@ static int update_shaders(hd_dev d, int release_only)
     PS(p_grass, ps_grass); PS(p_water, ps_water); PS(p_sky, ps_sky); PS(p_glass, ps_glass); PS(p_space, ps_space); PS(p_char, ps_char); PS(p_glow, ps_glow);
     PS(p_glass_frame, ps_glass_frame);
     PS(p_zeppelin_field, ps_zeppelin_field);
-    PS(p_bright, ps_bright); PS(p_down, ps_down); PS(p_up, ps_up); PS(p_final, ps_final); PS(p_ao, ps_ao); PS(p_blur, ps_ao_blur); PS(p_ao_up, ps_ao_up);
+    PS(p_bright, ps_bright); PS(p_down, ps_down); PS(p_up, ps_up); PS(p_final, ps_final); PS(p_story, ps_story); PS(p_ao, ps_ao); PS(p_blur, ps_ao_blur); PS(p_ao_up, ps_ao_up);
 #undef PS
 #undef VS
 #undef MAKE
@@ -488,6 +488,8 @@ static void build_lights(hd_dev d)
 
 void hd_set_origin(float x, float y, float z) { origin[0] = x, origin[1] = y, origin[2] = z; }
 
+static void drop(struct target *t);
+
 int hd_load(hd_dev d, int scene)
 {
     char path[MAX_PATH];
@@ -505,6 +507,7 @@ int hd_load(hd_dev d, int scene)
     ms.dwLength = sizeof ms;
     GlobalMemoryStatus(&ms);
     DWORD before = (DWORD)(ms.dwAvailVirtual >> 20);
+    drop(&story);
     scene_no = scene;
     read_ini();
     const BYTE *p = file + 8;
@@ -721,7 +724,7 @@ static void drop_shadows(void)
 
 static void drop_targets(void)
 {
-    drop(&hdr), drop(&zt), drop(&zq), drop(&aq[0]), drop(&aq[1]), drop(&ao);
+    drop(&story), drop(&hdr), drop(&zt), drop(&zq), drop(&aq[0]), drop(&aq[1]), drop(&ao);
     for (int i = 0; i < NBLOOM; i++) drop(&bloom[i]);
     drop_shadows();
     IUnknown **list[] = { (IUnknown **)&preview, (IUnknown **)&hdr_ms, (IUnknown **)&z_depth,
@@ -1924,6 +1927,34 @@ void hd_zeppelin_field(hd_dev d, int on)
 // --- post ---------------------------------------------------------------------------------------
 static int paused;
 void hd_set_paused(int on) { paused = on; }
+
+// Resolve the finished frame outside BeginScene, including any 2D layers the game composited.
+void hd_story(hd_dev d)
+{
+    IDirect3DSurface9 *bb, *ds = NULL;
+    if (broken || !make_shaders(d) || FAILED(IDirect3DDevice9_GetBackBuffer(d, 0, 0, D3DBACKBUFFER_TYPE_MONO, &bb))) return;
+    D3DSURFACE_DESC desc;
+    IDirect3DSurface9_GetDesc(bb, &desc);
+    if (!story.s && !make_target(d, &story, desc.Width, desc.Height, desc.Format)) {
+        drop(&story);
+        goto done;
+    }
+    if (FAILED(IDirect3DDevice9_StretchRect(d, bb, NULL, story.s, NULL, D3DTEXF_NONE)) ||
+        FAILED(IDirect3DDevice9_BeginScene(d))) goto done;
+    IDirect3DDevice9_GetDepthStencilSurface(d, &ds);
+    save_state(d);
+    hardware_vp(d);
+    quad_states(d);
+    sampler(d, 0, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
+    struct target back = { NULL, bb, story.w, story.h };
+    fullscreen(d, &back, p_story, story.t, NULL, 1.0f / story.w, 1.0f / story.h);
+    restore_state(d);
+    IDirect3DDevice9_SetDepthStencilSurface(d, ds);
+    if (ds) IDirect3DSurface9_Release(ds);
+    IDirect3DDevice9_EndScene(d);
+done:
+    IDirect3DSurface9_Release(bb);
+}
 
 void hd_post(hd_dev d)
 {
