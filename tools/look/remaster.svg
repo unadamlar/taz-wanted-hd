@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-6 0 568 102" width="1136" height="204">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-6 0 662 102" width="1324" height="204">
   <defs>
     <linearGradient id="gold" x2="0" y2="1">
       <stop stop-color="#fff"/>
@@ -14,7 +14,9 @@
       M325 36H285Q276 36 276 45Q276 54 285 54H316Q325 54 325 63Q325 72 316 72H276
       M351 22V63Q351 72 360 72H382M340 36H379
       M449 72H408Q399 72 399 63V45Q399 36 408 36H440Q449 36 449 45Q449 54 440 54H417
-      M464 72V46Q464 36 474 36H502"/>
+      M464 72V46Q464 36 474 36H502
+      M568 72H527Q518 72 518 63V45Q518 36 527 36H559Q568 36 568 45Q568 54 559 54H536
+      M634 22V63Q634 72 625 72H592Q583 72 583 63V45Q583 36 592 36H634"/>
   </defs>
   <g transform="translate(9 0) skewX(-9)" stroke-linejoin="round" stroke-linecap="square">
     <use xlink:href="#letters" stroke="#070e3d" stroke-width="31" y="5"/>
@@ -23,5 +25,4 @@
     <use xlink:href="#letters" stroke="url(#gold)" stroke-width="11"/>
     <use xlink:href="#letters" stroke="#fffde2" stroke-width="2.5" y="-4"/>
   </g>
-  <path fill="#fff" stroke="#102162" stroke-width="4" d="M532 5Q534 28 555 30Q534 32 532 55Q529 32 509 30Q529 28 532 5Z"/>
 </svg>

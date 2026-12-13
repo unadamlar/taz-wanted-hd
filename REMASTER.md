@@ -41,7 +41,7 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
   Without the pack the opening keeps its lighter scenery and glow pass.
   Other scenes without a lighting pack, including Tasmania (34), get a shared
   contrast, saturation and detail pass over the finished frame. The four deep blue loading screens carry
-  a gold wordmark from `tools/look/remaster.svg`. Rebuild with `tools/look/loadscreens.py` and `rsvg-convert`.
+  a gold “remastered” wordmark from `tools/look/remaster.svg`. Rebuild with `tools/look/loadscreens.py` and `rsvg-convert`.
 - Windows startup (2026-12-13). Booted a copy of the WinBoat Windows 10 disk directly in QEMU/KVM with
   an RTX 4060 Laptop GPU passed through, driver 595.79 and a virtual display. Retail D3D8 started.
   With the mod, D3D9 device creation left an x87 divide-by-zero pending. The game enabled the exception

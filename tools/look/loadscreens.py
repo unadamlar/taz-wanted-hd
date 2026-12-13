@@ -64,10 +64,10 @@ def main(src, look):
         image = Image.fromarray((regrade(rgb, n == WHITE_BACKDROP) * 255 + 0.5).astype(np.uint8))
         # Leave room for the progress bar below the title and the level name at the bottom.
         w, h = image.size
-        width = round(w * 0.275)
+        width = round(w * 0.30)
         mark = wordmark.resize((width, round(width * wordmark.height / wordmark.width)), Image.Resampling.LANCZOS)
         y = {"splash": 0.65, "splash04": 0.34}.get(n, 0.57)
-        image.paste(mark, (round(w * 0.94) - mark.width, round(h * y) - mark.height // 2), mark)
+        image.paste(mark, (round(w * 0.955) - mark.width, round(h * y) - mark.height // 2), mark)
         image.save(os.path.join(out, n + ".png"), compress_level=6)
 
 
