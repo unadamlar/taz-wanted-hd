@@ -5,6 +5,8 @@ float4 GRADE     : register(c2);    // saturation, contrast, 1 = show only the b
 float4 PROJ      : register(c3);    // view-space x, y from uv: x scale, y scale, ao radius, ao strength
 float4 FILM      : register(c4);    // x: how much the world is desaturated before the curve
 
+float4 FLASH : register(c5);   // lens UV, intensity, aspect
+
 sampler2D SRC   : register(s0);
 sampler2D SRC2  : register(s1);
 
@@ -73,7 +75,17 @@ float4 ps_final(Quad i) : COLOR
     c = pow(film(c, s.a), GRADE.y);
     c.g = lerp(c.g, c.r, 0.07 * s.a);  // the world's strong reds lean to orange, as in the Blender look; characters keep HD's
     float l = dot(c, float3(0.2126, 0.7152, 0.0722));
-    return float4(saturate(lerp(l, c, GRADE.x)) * (1 - GRADE.w), 1);
+    c = saturate(lerp(l, c, GRADE.x));
+    if (FLASH.z > 0) {
+        float2 p = (i.uv - FLASH.xy) * float2(FLASH.w, 1) / (0.055 + 0.05 * FLASH.z);
+        float r = length(p);
+        float ray = min(abs(p.x), abs(p.y));
+        float diagonal = abs(abs(p.x) - abs(p.y));
+        float star = exp2(-2.8 * r) * (exp2(-32 * ray) + 0.55 * exp2(-35 * diagonal));
+        float flare = 2.5 * exp2(-18 * r * r) + 3 * star + 0.72 * exp2(-1.5 * r);
+        c += (1 - c) * saturate(FLASH.z * flare * float3(1.12, 1.04, 0.94));
+    }
+    return float4(c * (1 - GRADE.w), 1);
 }
 
 // Ambient occlusion from linear depth: eight directions, two radii, bent by distance.

@@ -2003,6 +2003,22 @@ done:
     IDirect3DSurface9_Release(bb);
 }
 
+static float flash[4];
+
+void hd_camera_flash(const float *p, const float *radius, const float *axis)
+{
+    float z = dot3(clip_rows[3], p) + clip_rows[3][3];
+    float scale = sqrtf(dot3(radius, radius));
+    if (z < 1 || scale < 0.02f) return;
+    float to_eye[3] = { eye[0] - p[0], eye[1] - p[1], eye[2] - p[2] };
+    norm3(to_eye);
+    float facing = dot3(to_eye, axis) / fmaxf(0.001f, sqrtf(dot3(axis, axis)));
+    flash[0] = 0.5f + 0.5f * (dot3(clip_rows[0], p) + clip_rows[0][3]) / z;
+    flash[1] = 0.5f - 0.5f * (dot3(clip_rows[1], p) + clip_rows[1][3]) / z;
+    flash[2] = fminf(1, scale) * (0.32f + 0.68f * fmaxf(0, facing));
+    flash[3] = (float)hdr.w / hdr.h;
+}
+
 void hd_post(hd_dev d)
 {
     if (!redirected) return;
@@ -2035,6 +2051,8 @@ void hd_post(hd_dev d)
     D3DSURFACE_DESC pd = { .Width = tw, .Height = th };
     if (preview) IDirect3DSurface9_GetDesc(preview, &pd), quad_u = (float)pvp.Width / hdr.w, quad_v = (float)pvp.Height / hdr.h;
     struct target back = { NULL, preview ? preview : bb, pd.Width, pd.Height };
+    IDirect3DDevice9_SetPixelShaderConstantF(d, 5, flash, 1);
+    flash[2] = 0;
     fullscreen(d, &back, p_final, hdr.t, bloom[0].t, 1.0f / hdr.w, 1.0f / hdr.h);
     quad_u = quad_v = 1;
     if (preview) IDirect3DSurface9_Release(preview), preview = NULL;

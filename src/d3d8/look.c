@@ -585,6 +585,15 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     hd_redirect(d);
     if (!hd_redirected()) return quick_restore(dev), 0;
     hd_sky(d);
+    if (!api && loaded_scene == 0 && textures_bound_hash(0) == 0xabcb1079cae8cf67ULL) {
+        D3DMATRIX w;
+        IDirect3DDevice8_GetTransform(dev, D3DTS_WORLD, &w);
+        // Paris uses the slot machine's apple texture for the spinning camera's flash.
+        if (w._42 > 6000 && w._43 < -2500) {
+            if (!start) hd_camera_flash(&w._41, &w._11, &w._21);
+            return 1;
+        }
+    }
     if (solid_draw(dev, api, type, start, count)) return 1;
     if (loaded_scene != PLANET_LOOK && merge_draw(dev, api, type, start, count)) return 1; // a few hundred draws: nothing to merge
     DWORD shader, zwrite, blend, fog, src, dst, op;
