@@ -275,6 +275,38 @@ for i in dg.object_instances:
         part = i.parent.original.name.split("_")
         (painted[part[2]] if len(part) == 4 and part[1] == "grass" else inst[i.object.original.name]).append(np.array(i.matrix_world, np.float32))
 props = [o for o in (bpy.data.collections["kit_props"].objects if "kit_props" in bpy.data.collections else []) if o.type == "MESH" and len(o.data.polygons)]
+if LEVEL.get("fruit_trees"):  # low-poly orchard canopies in the tree garden: rebuild full-size kit trees in their place
+    ft = LEVEL["fruit_trees"]
+    centres = np.asarray(ft["centres"], float)
+    canopy_pts = []
+    for nm in ft["canopies"]:
+        ob = bpy.data.objects.get(nm)
+        if ob is None:
+            continue
+        m_ob = np.array(S) @ np.array(ob.matrix_world, float)
+        co = np.empty(len(ob.data.vertices) * 3, float); ob.data.vertices.foreach_get("co", co)
+        canopy_pts.append((co.reshape(-1, 3) @ m_ob[:3, :3].T + m_ob[:3, 3]) * K)
+    if canopy_pts:
+        cp = np.concatenate(canopy_pts)
+        who = ((cp[:, [0, 2]][:, None, :] - centres[None]) ** 2).sum(2).argmin(1)
+        trunks = [o for o in props if o.name.startswith("kit_tree") and o.name.endswith("_trunk")]
+        for ti, (cx, cz) in enumerate(centres):
+            pts = cp[who == ti]
+            if not len(pts):
+                continue
+            near = min(trunks, key=lambda o: (o.location.x * K - cx) ** 2 + (o.location.y * K - cz) ** 2, default=None)
+            if near is None or (near.location.x * K - cx) ** 2 + (near.location.y * K - cz) ** 2 > 500 ** 2:
+                print("export: fruit tree %d has no trunk to base on" % ti)
+                continue
+            base = near.location.copy()
+            props = [o for o in props if not (o.name.startswith("kit_tree") and (o.location.x - base.x) ** 2 + (o.location.y - base.y) ** 2 < (350.0 / K) ** 2)]
+            base = Vector((base.x, base.y, base.z))
+            H = (pts[:, 1].max() - base.z * K) / K
+            R0 = max(np.ptp(pts[:, 0]), np.ptp(pts[:, 2])) * 0.5 / K
+            R = min(R0 * ft["spread"], 0.5 * ft["spread"] * H)
+            trunk, canopy = kit.tree(base, H * 0.98, R, SC, seed=40 + ti, name="kit_tree_fruit_%d" % ti)
+            props += [trunk, canopy]
+            print("export: fruit tree %d at (%.0f, %.0f): %.0f tall, canopy radius %.0f" % (ti, cx, cz, H * K, R * K))
 
 
 def game_rows(m):
@@ -1136,6 +1168,19 @@ if "buildings" in LEVEL:  # modelled buildings; the game's own are hidden throug
         b_n /= np.maximum(np.linalg.norm(b_n, axis=1, keepdims=True), 1e-9)
         b_uv = np.array(b_uv) * (1, -1) + (0, 1)
         place_static("kept_" + b_label.rsplit("/", 1)[1], b_p, b_n, b_uv, np.ones_like(b_p), solid_mat(b_label, rough=0.8))
+
+if LEVEL.get("paving"):  # the painted brick floor and garden edging as real bevelled brickwork
+    rng_pv = np.random.default_rng(31)
+    for pv in LEVEL["paving"]:
+        faces = [f[0] for f in game_faces(lambda l, lab=pv["label"]: l == lab, with_labels=True, original_names=True, static_only=True)]
+        if pv["kind"] == "patio":
+            p, n, c = props3d.brick_patio(faces, rng_pv)
+        else:
+            p, n, c = props3d.brick_edging(faces, rng_pv)
+        if len(p):
+            place_static("paving_" + pv["kind"], p, n, np.zeros((len(p), 2), np.float32), c, MAT_ID["d_paver"])
+        else:
+            print("export: no faces for paving", pv["label"], len(faces))
 
 for surface in ("roof", "siding"):
     courses = LEVEL.get(surface + "_courses")

@@ -1165,3 +1165,297 @@ def street_tree():
             axis = centre + np.outer(np.sin(t) * r * 0.75, [0., 1., 0.])
             green = np.array([0.24, 0.69, 0.29]) * rng.uniform(0.9, 1.18)
             yield _ribbed(axis, np.cos(t) * r * 0.76, green, ribs=5, depth=0.03, sides=12)
+
+
+# ---- remastered brick ground: real bevelled pavers over the game's flat painted brick
+def _cross2(o, a, b):
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+
+def _hull2(points):
+    pts = sorted({(round(float(x), 3), round(float(z), 3)) for x, z in points})
+    lo = []
+    for p in pts:
+        while len(lo) >= 2 and _cross2(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    up = []
+    for p in reversed(pts):
+        while len(up) >= 2 and _cross2(up[-2], up[-1], p) <= 0:
+            up.pop()
+        up.append(p)
+    poly = np.array(lo[:-1] + up[:-1], float)
+    area = sum(poly[i, 0] * poly[(i + 1) % len(poly), 1] - poly[(i + 1) % len(poly), 0] * poly[i, 1] for i in range(len(poly)))
+    return poly if area > 0 else poly[::-1]
+
+
+def _offset_convex(poly, d):
+    out, n = [], len(poly)
+    for i in range(n):
+        p0, p1, p2 = poly[i - 1], poly[i], poly[(i + 1) % n]
+        e0 = p1 - p0; e0 /= np.linalg.norm(e0)
+        e1 = p2 - p1; e1 /= np.linalg.norm(e1)
+        n0, n1 = np.array([-e0[1], e0[0]]), np.array([-e1[1], e1[0]])
+        A = np.array([n0, n1])
+        out.append(np.linalg.solve(A, [d + n0 @ p0, d + n1 @ p1]))
+    return np.array(out)
+
+
+def _inside_convex(p, poly, eps=1e-6):
+    e = np.roll(poly, -1, 0) - poly
+    v = np.asarray(p) - poly
+    return bool((e[:, 0] * v[:, 1] - e[:, 1] * v[:, 0] >= -eps).all())
+
+
+def _line_hit(p, q, a, b):
+    d, e = q - p, b - a
+    den = d[0] * e[1] - d[1] * e[0]
+    if abs(den) < 1e-12:
+        return q
+    t = ((a[0] - p[0]) * e[1] - (a[1] - p[1]) * e[0]) / den
+    return p + d * float(np.clip(t, 0.0, 1.0))
+
+
+def _clip_convex(subject, clip):
+    """Sutherland-Hodgman clip of a convex 2D polygon to a convex CCW polygon."""
+    out = [np.asarray(p, float) for p in subject]
+    for i in range(len(clip)):
+        a, b = clip[i], clip[(i + 1) % len(clip)]
+        if not out:
+            return []
+        inp, out = out, []
+        for j in range(len(inp)):
+            cur, prev = inp[j], inp[j - 1]
+            ci, pi = _cross2(a, b, cur) >= -1e-7, _cross2(a, b, prev) >= -1e-7
+            if ci:
+                if not pi:
+                    out.append(_line_hit(prev, cur, a, b))
+                out.append(cur)
+            elif pi:
+                out.append(_line_hit(prev, cur, a, b))
+    return out
+
+
+def _pick(rng, palette):
+    pal = np.asarray(palette, float)
+    return np.clip(pal[rng.integers(len(pal))] * rng.uniform(0.94, 1.06) + rng.normal(0, 0.012, 3), 0, 1)
+
+
+def _bev_quad(corners, normal, lift, thick, bevel, base, rng):
+    """One bevelled paver over a footprint quad: flat top, chamfered rim, vertical sides below the surface."""
+    corners = np.asarray(corners, float)
+    normal = np.asarray(normal, float); normal /= np.linalg.norm(normal)
+    c = corners.mean(0)
+    top = []
+    for i in range(4):
+        p = corners[i]
+        a, b = corners[i - 1] - p, corners[(i + 1) % 4] - p
+        la, lb = np.linalg.norm(a), np.linalg.norm(b)
+        if la < 1e-6 or lb < 1e-6:
+            top.append(p.copy()); continue
+        a, b = a / la, b / lb
+        bis = a + b; bl = np.linalg.norm(bis)
+        sin_h = np.sqrt(np.clip((1 - a @ b) / 2, 0, 1))
+        shift = min(bevel / max(sin_h, 0.4), 0.42 * min(la, lb))
+        top.append(p + bis / max(bl, 1e-9) * shift)
+    top = np.array(top)
+    top_lift = top + normal * lift
+    mid = corners + normal * (lift - bevel)
+    bot = corners + normal * (lift - thick)
+    base = np.asarray(base, float)
+    top_c = np.clip(base[None] * rng.uniform(0.96, 1.04, (4, 1)) + rng.normal(0, 0.008, (4, 3)), 0, 1)
+    cham_c = np.clip(base[None] * rng.uniform(1.02, 1.07, (4, 1)) + 0.010, 0, 1)
+    side_c = np.clip(np.broadcast_to(base, (4, 3)) * 0.68, 0, 1)
+    P, N, C = [], [], []
+
+    def quad(p, nv, cols):
+        nv = np.asarray(nv, float); nv = nv / max(np.linalg.norm(nv), 1e-9)
+        P.extend([p[0], p[1], p[2], p[0], p[2], p[3]])
+        N.extend([nv, nv, nv, nv, nv, nv])
+        C.extend([cols[0], cols[1], cols[2], cols[0], cols[2], cols[3]])
+
+    quad(top_lift, normal, top_c)
+    for k in range(4):
+        k2 = (k + 1) % 4
+        out = (mid[k] + mid[k2]) / 2 - (c + normal * (lift - bevel))
+        out -= normal * (out @ normal)
+        out /= max(np.linalg.norm(out), 1e-9)
+        quad([top_lift[k], top_lift[k2], mid[k2], mid[k]], normal * 0.72 + out * 0.62,
+             [cham_c[k], cham_c[k2], cham_c[k2], cham_c[k]])
+        quad([mid[k], mid[k2], bot[k2], bot[k]], out, [side_c[k], side_c[k2], side_c[k2], side_c[k]])
+    return np.array(P), np.array(N), np.array(C)
+
+
+def brick_patio(faces, rng):
+    """A herringbone brick lawn with a single-course raised border, over the captured flat shape."""
+    pts = np.array([(p[0], p[2]) for f in faces for p in f], float)
+    poly = _hull2(pts)
+    base_y = float(np.median([p[1] for f in faces for p in f]))
+    up = np.array([0.0, 1.0, 0.0])
+    centre = poly.mean(0)
+    B, gap, bw, margin = 112.0, 7.0, 116.0, 4.0
+    clip_poly = _offset_convex(poly, margin + bw - 5.0)
+    light = [(0.76, 0.62, 0.56), (0.82, 0.65, 0.57), (0.70, 0.55, 0.50), (0.78, 0.60, 0.54), (0.74, 0.57, 0.51)]
+    dark = [(0.54, 0.26, 0.21), (0.58, 0.29, 0.22), (0.49, 0.22, 0.18), (0.42, 0.18, 0.15), (0.62, 0.33, 0.25)]
+    P, N, C = [], [], []
+    gy = base_y + 1.8  # sand mortar bed: any opening between the real bricks reads as a joint
+    for i in range(len(poly)):
+        a, b = poly[i], poly[(i + 1) % len(poly)]
+        tri = np.array([[centre[0], gy, centre[1]], [a[0], gy, a[1]], [b[0], gy, b[1]]], float)
+        P.append(tri); N.append(np.tile(up, (3, 1)))
+        C.append(np.tile(np.array([0.40, 0.33, 0.27]) * rng.uniform(0.94, 1.06), (3, 1)))
+    a = np.radians(45.0)
+    e1 = np.array([np.cos(a), np.sin(a)])
+    e2 = np.array([-np.sin(a), np.cos(a)])
+    p1, p2 = (poly - centre) @ e1, (poly - centre) @ e2
+    for i in range(int(np.floor(p1.min() / B)) - 2, int(np.ceil(p1.max() / B)) + 2):
+        for j in range(int(np.floor(p2.min() / B)) - 2, int(np.ceil(p2.max() / B)) + 2):
+            d = (i + j) % 4
+            if d == 0:
+                c2 = centre + e1 * ((i + 1) * B) + e2 * ((j + 0.5) * B)
+                ax_u, ax_v = e1, e2
+            elif d == 2:
+                c2 = centre + e1 * ((i + 0.5) * B) + e2 * ((j + 1) * B)
+                ax_u, ax_v = e2, e1
+            else:
+                continue
+            L, W = 2 * B - gap, B - gap
+            cs = [c2 + ax_u * (su * L / 2) + ax_v * (sv * W / 2) for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            cut = _clip_convex(cs, clip_poly)
+            if len(cut) < 3:
+                continue
+            if len(cut) == 4 and all(_inside_convex(q, clip_poly) for q in cs):
+                p, n, c = _bev_quad(np.array([[q[0], base_y, q[1]] for q in cs]), up, 6.5 + rng.uniform(-0.6, 0.6), 15, 4.0, _pick(rng, light), rng)
+                P.append(p); N.append(n); C.append(c)
+            else:
+                area = 0.5 * abs(sum(cut[i][0] * cut[(i + 1) % len(cut)][1] - cut[(i + 1) % len(cut)][0] * cut[i][1] for i in range(len(cut))))
+                if area < 220.0:
+                    continue
+                y_top = base_y + 6.5 + rng.uniform(-0.4, 0.4)
+                base = _pick(rng, light)
+                vc = np.clip(base[None] * rng.uniform(0.97, 1.03, (len(cut), 1)), 0, 1)
+                pts3 = [np.array([q[0], y_top, q[1]]) for q in cut]
+                for j in range(1, len(cut) - 1):
+                    P.append(np.array([pts3[0], pts3[j], pts3[j + 1]]))
+                    N.append(np.tile(up, (3, 1)))
+                    C.append(np.array([vc[0], vc[j], vc[j + 1]]))
+                cc = np.mean(cut, 0)
+                for j in range(len(cut)):
+                    a2, b2 = cut[j], cut[(j + 1) % len(cut)]
+                    out = (a2 + b2) * 0.5 - cc
+                    if np.linalg.norm(out) < 1e-6:
+                        out = np.array([b2[1] - a2[1], -(b2[0] - a2[0])])
+                    out = out / max(np.linalg.norm(out), 1e-9)
+                    nv2 = np.array([out[0], 0.0, out[1]])
+                    ta, tb = pts3[j], pts3[(j + 1) % len(cut)]
+                    ba, bb = np.array([a2[0], base_y + 1.2, a2[1]]), np.array([b2[0], base_y + 1.2, b2[1]])
+                    P.append(np.array([ta, tb, bb])); P.append(np.array([ta, bb, ba]))
+                    N.append(np.tile(nv2, (3, 1))); N.append(np.tile(nv2, (3, 1)))
+                    sc = np.clip(base * 0.68, 0, 1)
+                    C.append(np.tile(sc, (3, 1))); C.append(np.tile(sc, (3, 1)))
+    O, I = _offset_convex(poly, margin), _offset_convex(poly, margin + bw)
+    nv = len(poly)
+    for i in range(nv):
+        o0, o1, i0, i1 = O[i], O[(i + 1) % nv], I[i], I[(i + 1) % nv]
+        Le = float(np.linalg.norm(o1 - o0))
+        nseg = max(1, int(round(Le / 205.0)))
+        g = 5.0 / Le
+        for k in range(nseg):
+            t0, t1 = k / nseg, (k + 1) / nseg
+            ta, tb = t0 + (g if k > 0 else 0.0), t1 - (g if k < nseg - 1 else 0.0)
+            if tb - ta < 0.05:
+                continue
+            cs = [o0 + (o1 - o0) * ta, o0 + (o1 - o0) * tb, i0 + (i1 - i0) * tb, i0 + (i1 - i0) * ta]
+            p, n, c = _bev_quad(np.array([[q[0], base_y, q[1]] for q in cs]), up, 10.5 + rng.uniform(-0.36, 0.36), 21, 5, _pick(rng, dark), rng)
+            P.append(p); N.append(n); C.append(c)
+    if not P:
+        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3))
+    return np.concatenate(P), np.concatenate(N), np.concatenate(C)
+
+
+def _quad_pairs(faces):
+    quads, i = [], 0
+    while i + 1 < len(faces):
+        a, b = np.asarray(faces[i]), np.asarray(faces[i + 1])
+        ka = {tuple(np.round(p, 1)) for p in a}
+        kb = {tuple(np.round(p, 1)) for p in b}
+        if len(ka & kb) >= 2:
+            seen, pts = set(), []
+            for p in list(a) + list(b):
+                key = tuple(np.round(p, 1))
+                if key not in seen:
+                    seen.add(key); pts.append(p)
+            if len(pts) == 4:
+                quads.append(np.array(pts))
+                i += 2
+                continue
+        i += 1
+    return quads
+
+
+def brick_edging(faces, rng):
+    """Bevelled brick coping along the captured sloped garden edges, with a low dark sod lip over the top."""
+    dark = [(0.54, 0.26, 0.21), (0.58, 0.29, 0.22), (0.49, 0.22, 0.18), (0.42, 0.18, 0.15), (0.60, 0.36, 0.30)]
+    grass = [(0.15, 0.28, 0.07), (0.12, 0.23, 0.055), (0.18, 0.31, 0.085), (0.14, 0.26, 0.065)]
+    P, N, C = [], [], []
+    for q4 in _quad_pairs(faces):
+        order = np.argsort(-q4[:, 1])
+        hi, lo = q4[order[:2]], q4[order[2:]]
+        if np.linalg.norm(hi[0] - lo[0]) + np.linalg.norm(hi[1] - lo[1]) > np.linalg.norm(hi[0] - lo[1]) + np.linalg.norm(hi[1] - lo[0]):
+            lo = lo[::-1]
+        A, B = hi[0], hi[1]
+        D, Cc = lo[0], lo[1]
+        nrm = np.cross(B - A, D - A)
+        if np.linalg.norm(nrm) < 1e-6:
+            continue
+        nrm /= np.linalg.norm(nrm)
+        if nrm[1] < 0:
+            nrm = -nrm
+
+        def pt(t, s):
+            return (A + (B - A) * t) * (1 - s) + (D + (Cc - D) * t) * s
+
+        L = 0.5 * (np.linalg.norm(B - A) + np.linalg.norm(Cc - D))
+        if L < 30:
+            continue
+        # dark mortar/soil bed under the full strip so joints never show the painted slope
+        bed = np.array([pt(0, 0), pt(1, 0), pt(1, 1), pt(0, 1)]) + nrm * 1.6
+        for k in (0, 1):
+            tri = (0, 1, 2) if k == 0 else (0, 2, 3)
+            P.append(bed[list(tri)]); N.append(np.tile(nrm, (3, 1)))
+            C.append(np.tile(np.array([0.30, 0.20, 0.17]), (3, 1)))
+        nseg = max(1, int(round(L / 185.0)))
+        gt = 4.0 / L
+        for k in range(nseg):
+            t0, t1 = k / nseg + (gt / 2 if k > 0 else 0.0), (k + 1) / nseg - (gt / 2 if k < nseg - 1 else 0.0)
+            corners = np.array([pt(t0, 0.0), pt(t1, 0.0), pt(t1, 1.0), pt(t0, 1.0)])
+            p, n, c = _bev_quad(corners, nrm, 10.0, 24, 5, _pick(rng, dark), rng)
+            P.append(p); N.append(n); C.append(c)
+        # thin dark sod overhang over the top edge so it reads as turf, not a ribbon
+        m = max(2, int(round(L / 44.0)))
+        ts = np.linspace(0, 1, m + 1)
+        depths = rng.uniform(0.02, 0.09, m + 1)
+        depths[1:-1:2] += 0.045
+        depths = np.clip(depths, 0.015, 0.14)
+        lift_g = 10.5
+        gcols = [_pick(rng, grass) for _ in range(m + 1)]
+        for i in range(m):
+            a0, a1 = pt(ts[i], -0.01), pt(ts[i + 1], -0.01)
+            b0, b1 = pt(ts[i], depths[i]), pt(ts[i + 1], depths[i + 1])
+            top4 = np.array([a0 + nrm * lift_g, a1 + nrm * lift_g, b1 + nrm * (lift_g - 1.2), b0 + nrm * (lift_g - 1.2)])
+            cols4 = [gcols[i], gcols[i + 1], gcols[i + 1], gcols[i]]
+            for k in (0, 1):
+                tri = (0, 1, 2) if k == 0 else (0, 2, 3)
+                P.append(top4[list(tri)]); N.append(np.tile(nrm, (3, 1))); C.append(np.array([cols4[j] for j in tri]))
+            bot0, bot1 = b0 + nrm * (lift_g - 7.0), b1 + nrm * (lift_g - 7.0)
+            wall = np.array([top4[2], top4[3], bot0, bot1])
+            dn = b0 - a0
+            dn = dn / max(np.linalg.norm(dn), 1e-9)
+            wn = dn * 0.8 + nrm * 0.35
+            wn /= np.linalg.norm(wn)
+            for k in (0, 1):
+                tri = (0, 1, 2) if k == 0 else (0, 2, 3)
+                P.append(wall[list(tri)]); N.append(np.tile(wn, (3, 1))); C.append(np.tile(np.array([0.08, 0.17, 0.05]), (3, 1)))
+    if not P:
+        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3))
+    return np.concatenate(P), np.concatenate(N), np.concatenate(C)

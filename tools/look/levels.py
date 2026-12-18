@@ -641,8 +641,13 @@ CONT_HAND = dict(DEPT_HAND, camera_B=dict(loc=(299.6, 297.0, 303.5), look_at=(29
 # ---- zoo hub buildings (tools/look/buildings.py): modelled stand-ins, and the game textures each one replaces
 ZOO_BUILDINGS = dict(watchtower={}, kennel={}, castle={}, temple=dict(faces=("zoohub/textures/safaritemple*",)), ice_gate={})
 ZOO_REBUILT = ("zoohub/textures/tower*", "zoohub/textures/hutwallcolours", "zoohub/textures/jhut*", "zoohub/textures/aquasandcas", "zoohub/extras/aquasandcas2",
-               "zoohub/textures/safaritemple*", "zoohub/textures/safaribannervines1")
+               "zoohub/textures/safaritemple*", "zoohub/textures/safaribannervines1",
+               "zoohub/textures/safarifruitree2a", "zoohub/textures/safarifruitreea", "zoohub/textures/trunk1")
 ZOO_REBUILT_KEEP = {"zoohub/extras/aquasandcas2": (((-2600, -4500, 5100), (-800, -4250, 7640)),)}  # the drawbridge's edges share the castle's stone paint
+ZOO_FRUIT_TREES = dict(canopies=("zoohub/textures/safarifruitree2a", "zoohub/textures/safarifruitreea"),
+                       centres=((-6440.0, -4660.0), (-4900.0, -5930.0)), spread=0.95)  # replace the two low-poly orchard trees, their capture bounds
+ZOO_PAVING = (dict(kind="patio", label="zoohub/textures/zoohubpath7"),  # brick lawn in front of the keeper's cottage
+              dict(kind="edging", label="zoohub/textures/zoohubpath8"))  # brick lining round the tree garden
 
 LEVELS = {
     "zoohub": dict(scene=3, pak="zoohub", blend="zoohub.blend", out="pass5", captures=("world-hero.bin", "world-sweep.bin"), rules=ZOO_RULES, hand=ZOO_HAND, look=ZOO_LOOK,
@@ -908,7 +913,8 @@ LEVELS["rcicedome"]["clusters"] = tuple((tuple(p.replace("icedome/", "rcicedome/
 LEVELS["zoohub"]["clusters"] = ((("zoohub/textures/snowxmas0[1-7]",), "pine"),)
 # Moat bed readable through the water, ice with more grain and relief, a warm fill so Taz's back isn't a dark disc against the sun.
 LEVELS["zoohub"].update(water_clarity=0.92, tints={"water_bed": (1.3, 1.1, 0.85)}, char_fill=(0.22, 0.2, 0.2),
-                        tiles=dict(ZOO_TILES, d_ice=dict(ZOO_TILES["d_ice"], detail=0.3, normal=0.9)),
+                        tiles=dict(ZOO_TILES, d_ice=dict(ZOO_TILES["d_ice"], detail=0.3, normal=0.9),
+                                   d_paver=dict(made="painted_metal", period=1.0, px=1024, detail=0.45, triplanar=True, rough=0.86, normal=0.9)),
                         moat_underfill=(
                             ((-220, -4410, -1000), (1200, -4395, -1000), (1760, -4400, -1000), (2340, -4390, -1000)),
                             ((-220, -4400, -400), (1200, -4380, -400), (1760, -4360, -400), (2340, -4340, -400)),
@@ -989,7 +995,7 @@ for _wall in ("ruin03", "ruin05", "tempwall"):
     LEVELS["frontend"]["rebuilt_regions"]["frontend/textures/" + _wall] = dict(
         bounds=((-4400, -550, 0), (-2000, 550, 1900)), fill=(0.68, 0.53, 0.66))
 LEVELS["frontend"]["look"]["grade"]["bloom"] = 0.0
-LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_keep=ZOO_REBUILT_KEEP)
+LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_keep=ZOO_REBUILT_KEEP, fruit_trees=ZOO_FRUIT_TREES, paving=ZOO_PAVING)
 
 # Clear the painted teeth at the ground-level joins. The solid path surfaces and decorative trim use their own rules.
 for _level, _kind, _names in (
