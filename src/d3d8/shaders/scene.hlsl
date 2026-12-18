@@ -300,10 +300,11 @@ void name(float3 w, float3 n, out float3 albedo, out float3 nor)                
 WORLD_MATERIAL(material, TALBEDO, TNORMAL, MAT, MASK.w)
 WORLD_MATERIAL(material2, TALBEDO2, TNORMAL2, MAT2, MASK2.w)
 
-// The mask's x is a weighted sum (r - g, or brightness) plus w times the lowest channel; lo > hi inverts.
-float bind_mask(float3 raw, float4 w, float4 mk)
+// The mask's x is UV v (0 at the image top) for mask 6, else a weighted texture channel sum; lo > hi inverts.
+float bind_mask(float3 raw, float4 w, float4 mk, float2 uv)
 {
-    float t = saturate((dot(raw, w.xyz) + w.w * min(raw.r, min(raw.g, raw.b)) - mk.y) * mk.z);
+    float x = mk.x > 5.5 ? uv.y : dot(raw, w.xyz) + w.w * min(raw.r, min(raw.g, raw.b));
+    float t = saturate((x - mk.y) * mk.z);
     return t * t * (3 - 2 * t);
 }
 
@@ -372,7 +373,7 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
     float3 albedo = game, nor = n;
     float spec = 0;
 #ifdef MATERIAL
-    float m = bind_mask(tex.rgb, MWEIGHT, MASK);
+    float m = bind_mask(tex.rgb, MWEIGHT, MASK, i.uv);
     float3 ma, mn;
 #ifdef MOVING_SET
     // The opening moves entire streets past the camera. Keep the paving on the street.
@@ -381,13 +382,13 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
 #else
     material(i.wp.xyz, n, ma, mn);
 #endif
-    albedo = lerp(game, ma * TINT.rgb * (MASK.x > 3.5 ? game : 1), m);  // mask 4: the game's paint with this grain
+    albedo = lerp(game, ma * TINT.rgb * (MASK.x > 3.5 && MASK.x < 5.5 ? game : 1), m);  // mask 4/5: the game's paint with this grain
     nor = normalize(lerp(n, mn, m));
     spec = m * (1 - MAT.z);
 #ifdef MATERIAL2
-    float m2 = bind_mask(tex.rgb, MWEIGHT2, MASK2);
+    float m2 = bind_mask(tex.rgb, MWEIGHT2, MASK2, i.uv);
     material2(i.wp.xyz, n, ma, mn);
-    albedo = lerp(albedo, ma * TINT2.rgb * (MASK2.x > 3.5 ? game : 1), m2);
+    albedo = lerp(albedo, ma * TINT2.rgb * (MASK2.x > 3.5 && MASK2.x < 5.5 ? game : 1), m2);
     nor = normalize(lerp(nor, mn, m2));
     spec = lerp(spec, 1 - MAT2.z, m2);
 #endif

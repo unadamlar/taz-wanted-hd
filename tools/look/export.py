@@ -2718,6 +2718,9 @@ for cell in cells.values():
 hide, shade, binds, glows, hash_of = set(static_hide), set(), {}, {}, {}
 
 
+REDDER = (-0.14, -0.05)  # r - g on the raw texture; the kit's "green dominates" edge lands here
+
+
 def tex_pixels(file):
     img = bpy.data.images.load(os.path.join(ext, "textures", file), check_existing=True)
     img.colorspace_settings.name = "Non-Color"
@@ -2727,33 +2730,23 @@ def tex_pixels(file):
     return px.reshape(h, w, 4)[..., :3]
 
 
-def kit_trim_mask(srgb):
-    """kit.light_mask_node on the texture as Blender sees it (linear)."""
-    lin = dds.to_linear(srgb)
+def brick_binds(fprint, file):
+    """Brick face; stone trim only in the top eighth of the mesh's UVs."""
+    px = tex_pixels(file)
+    cap_h = max(1, px.shape[0] // 8)
+    top = px[-cap_h:]  # Blender image rows start at the bottom
+    lin = dds.to_linear(top)
     lum = lin @ np.array([0.3, 0.59, 0.11])
     sat = lin.max(2) - lin.min(2)
-    return smooth(lum, 0.55, 0.7) * (1 - smooth(sat, 0.25, 0.45))
-
-
-mask_report = []
-
-
-def brick_binds(fprint, file):
-    """Brick where the game paints brick, trim where the kit's pale-and-unsaturated test says so,
-    fitted to a threshold on the raw texture's lowest channel (pale colours have no low channel)."""
-    px = tex_pixels(file)
-    want = kit_trim_mask(px)
-    low = px.min(2)
-    if want.mean() < 0.01:
+    cap = smooth(lum, 0.55, 0.7) * (1 - smooth(sat, 0.25, 0.45))
+    if cap.mean() < 0.5:
         return [(fprint, MAT_ID["brick"], 0, 0.0, 1.0)]
-    best = min(np.arange(0.3, 0.98, 0.02), key=lambda t: np.abs(smooth(low, t - 0.05, t + 0.05) - want).mean())
-    err = float(np.abs(smooth(low, best - 0.05, best + 0.05) - want).mean())
-    mask_report.append((file, float(want.mean()), float(best), err))
-    return [(fprint, MAT_ID["brick"], 3, float(best + 0.05), float(best - 0.05)),
-            (fprint, MAT_ID["trim"], 3, float(best - 0.05), float(best + 0.05))]
+    bottom = cap_h / px.shape[0]
+    edge = 1.0 / px.shape[0]
+    return [(fprint, MAT_ID["brick"], 6, bottom, bottom + edge),
+            (fprint, MAT_ID["trim"], 6, bottom + edge, bottom)]
 
 
-REDDER = (-0.14, -0.05)  # r - g on the raw texture; the kit's "green dominates" edge lands here
 for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
     pak, name, w_, h_, f = line.rstrip("\n").split("\t")
     if f not in fp or not (pak.startswith(LEVEL["pak"]) or pak == "resTex"):
@@ -2941,11 +2934,11 @@ ninst = sum(len(r) for _, r in place if r is not None)
 report = dict(triangles=int(tris), instances=int(ninst), protos=len(protos), chunks=len(cells), materials=len(MATS),
               binds=len(bind_list), lights=len(lights), glows=len(glows), hidden=len(hide), shade=len(shade), texture_mb=round(sum(tex_bytes.values()) / 1e6, 1),
               sky_mb=round(sky_bytes / 1e6, 1), scene_mb=round(os.path.getsize(os.path.join(tmp, "scene.bin")) / 1e6, 1),
-              water_y=water_y, sky_scale=sky_scale, brick_masks=mask_report)
+              water_y=water_y, sky_scale=sky_scale)
 if not bind_list and any(LEVEL.get(k) for k in ("binds", "detail")):  # a level with material rules always binds some
     raise RuntimeError("export bound no game textures to materials: the level would draw as plain HD paint")
 prev = json.load(open(os.path.join(cache, "report.json"))).get("binds") if os.path.exists(os.path.join(cache, "report.json")) else None
 print("export: %d binds (previous export %s)" % (len(bind_list), prev))
 json.dump(report, open(os.path.join(cache, "report.json"), "w"), indent=1)
 swap(tmp, out)
-print("export:", json.dumps({k: v for k, v in report.items() if k != "brick_masks"}))
+print("export:", json.dumps(report))

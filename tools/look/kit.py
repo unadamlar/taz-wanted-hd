@@ -393,14 +393,6 @@ def green_mask_node(b, col):
     return b.fac_ramp(d, 0.04, 0.12)
 
 
-def light_mask_node(b, col, lo=0.55, hi=0.7):
-    """1 where the game texture is pale and unsaturated (cream stone trim)."""
-    r, g, bl = b.sep(col)
-    lum = b.math("ADD", b.math("MULTIPLY", r, 0.3), b.math("ADD", b.math("MULTIPLY", g, 0.59), b.math("MULTIPLY", bl, 0.11)))
-    sat = b.math("SUBTRACT", b.math("MAXIMUM", r, b.math("MAXIMUM", g, bl)), b.math("MINIMUM", r, b.math("MINIMUM", g, bl)))
-    return b.math("MULTIPLY", b.fac_ramp(lum, lo, hi), b.math("SUBTRACT", 1.0, b.fac_ramp(sat, 0.25, 0.45)))
-
-
 def mat_cliff_overlay(image, mean, scale=1.0, tint=None, amount=0.25, strength=0.75, drips=True):
     """Kit sandstone keeping the game texture's painted strata (multiplied in)."""
     key = ("cliff_overlay", image.name, round(scale, 4), round(amount, 3), drips)
@@ -435,19 +427,19 @@ def mat_ground_masked(image, scale=1.0, tint=None, amount=0.15):
 
 
 def mat_brick_masked(image, scale=1.0):
-    """Brick where the game texture paints brick, pale dressed stone where it paints cream trim."""
+    """Brick face, keeping the texture's top eighth as pale dressed-stone trim."""
     key = ("brick_masked", image.name, round(scale, 4))
     if key in _MATS and _MATS[key].name in bpy.data.materials:
         return _MATS[key]
     m, b = _new_mat("kit_brick~" + image.name)
     p = _wp(b, scale)
-    col, _ = _game_tex(b, image)
-    lm = light_mask_node(b, col)
+    v = b.sep(b("ShaderNodeUVMap", uv_map="UVMap").outputs["UV"])[1]
+    cap = b.math("GREATER_THAN", v, 0.875)
     cb, hb = _brick(b, p)
     ct, ht = _trim(b, p)
-    c = b.mix(lm, cb, ct)
-    h = b.math("ADD", b.math("MULTIPLY", hb, b.math("SUBTRACT", 1.0, lm)), b.math("MULTIPLY", ht, lm))
-    h = b.math("ADD", h, b.math("MULTIPLY", lm, 0.6))  # trim stands slightly proud
+    c = b.mix(cap, cb, ct)
+    h = b.math("ADD", b.math("MULTIPLY", hb, b.math("SUBTRACT", 1.0, cap)), b.math("MULTIPLY", ht, cap))
+    h = b.math("ADD", h, b.math("MULTIPLY", cap, 0.6))
     _finish(b, c, 0.85, _bump(b, h, 0.7, 0.015 * scale))
     m["look"] = "brick"
     _MATS[key] = m
