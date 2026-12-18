@@ -36,7 +36,7 @@ float4 HOLD      : register(c28);   // x: how much painted surfaces keep their c
 float4 UNBAKE    : register(c29);   // x: how much of the baked light's tint a night level keeps; y: how much held paint is shaded as paint
 float4 LGRID     : register(c27);   // lights: grid x0, z0, 1 / cell, 1 if the level has any
 
-float4 NEAR      : register(c32);   // x: 1 in the blended near pass; y: 1 keep far side, -1 keep near side
+float4 NEAR      : register(c32);   // x: 1 in the blended near pass; y: 1 keep far side, -1 keep near side; z: 1 not in the AO depth pass
 
 sampler2D BASE     : register(s0);
 sampler2D TNORMAL  : register(s8);
@@ -393,7 +393,8 @@ float4 ps_world(V2P i, float2 vpos : VPOS) : COLOR
     spec = lerp(spec, 1 - MAT2.z, m2);
 #endif
 #endif
-    float ao = lerp(1, tex2D(AO, (vpos + 0.5) * SCREEN.xy).r, SCREEN.z);
+    // Only the merged world is in the depth/AO pass; other world draws would read the AO of whatever is behind them.
+    float ao = NEAR.z > 0.5 ? 1 : lerp(1, tex2D(AO, (vpos + 0.5) * SCREEN.xy).r, SCREEN.z);
     float3 c = shade(albedo, nor, i.wp.xyz, vpos, ao, spec);
     if (HOLD.x > 0) {
         // Below HOLD.w the doors' shadows would only streak down the outside of the planet.
@@ -458,7 +459,7 @@ float4 ps_inst(V2P i, float2 vpos : VPOS, float face : VFACE) : COLOR
 #else
     float through = 0;
 #endif
-    float ao = lerp(1, tex2D(AO, (vpos + 0.5) * SCREEN.xy).r, SCREEN.z);
+    float ao = NEAR.z > 0.5 ? 1 : lerp(1, tex2D(AO, (vpos + 0.5) * SCREEN.xy).r, SCREEN.z);
     float3 c = shade(albedo, n, i.wp.xyz, vpos, ao, 0);
     c += albedo * SUN_COL.rgb * through * sun_shadow(i.wp.xyz, vpos);
     return float4(to_gamma(fogged(c, i.wp.xyz)), cut * lerp(1, closeness, NEAR.x));

@@ -1714,12 +1714,15 @@ void hd_world_material(hd_dev d, unsigned long long hash, int paint)
     if (paint && art) IDirect3DDevice9_SetTexture(d, 0, art);
 }
 
+// c32 (NEAR) in scene.hlsl: z = 1 withholds the AO map for draws outside the depth/AO prepass.
 void hd_world_begin(hd_dev d, const float *world)
 {
     save_state(d);
     vs_constants(d, clip_rows, world);
     ps_constants(d);
     bind_common(d);
+    static const float ao_on[4] = { 0, 0, 0, 0 }; // merged world is in the AO prepass
+    IDirect3DDevice9_SetPixelShaderConstantF(d, 32, ao_on, 1);
     IDirect3DDevice9_SetVertexDeclaration(d, d_world);
     IDirect3DDevice9_SetVertexShader(d, v_world);
     IDirect3DDevice9_SetRenderState(d, D3DRS_FOGENABLE, FALSE);
@@ -1735,10 +1738,12 @@ void hd_world_end(hd_dev d)
 IDirect3DBaseTexture9 *hd_world_quick(hd_dev d, const float *world, unsigned long long hash, int paint)
 {
     if (!quick_ok) {
+        static const float ao_off[4] = { 0, 0, 1, 0 }; // placed props are not
         hd_camera(d);
         vs_constants(d, clip_rows, world);
         ps_constants(d);
         bind_common(d);
+        IDirect3DDevice9_SetPixelShaderConstantF(d, 32, ao_off, 1);
         quick_ok = 1;
     } else {
         IDirect3DDevice9_SetVertexShaderConstantF(d, 10, world, 3);
@@ -1824,7 +1829,7 @@ void hd_solid_draw(hd_dev d, int proto, const float *world)
 
 void hd_solid_flush(hd_dev d)
 {
-    static const float no_fade[4] = { 0, 0, 0, 0 };
+    static const float no_fade[4] = { 0, 0, 1, 0 }; // no near fade; solids are not in the AO prepass
     if (!nqueued) return;
     hd_camera(d);
     save_state(d);
