@@ -560,14 +560,49 @@ static void pull_in(float *c, float full)
 // control ran (level while he spins, steeper while he falls), so the mouse's tilt is put back.
 // The game only moves the eye's destination for a tilt and eases the eye after it, which lags the
 // mouse, so the eye is tilted by the same step, as it is turned.
+static BYTE *prev_cam;
+static float prev_point[3];
+
 static void __cdecl camera_update(BYTE *cam)
 {
-    // The gameplay camera adjustments push the save-slot view inside the booths.
-    if (SCENE == 1) {
+    if (!settings.exe_known) {
         CAMERA_UPDATE(cam);
         return;
     }
-    float *c = (float *)cam, before = heading(c + 8, c + 12), t = (GetTickCount() - mouse_time) / 1000.f;
+    // The gameplay camera adjustments push the save-slot view inside the booths.
+    if (SCENE == 1) {
+        prev_cam = NULL;
+        CAMERA_UPDATE(cam);
+        return;
+    }
+    // Taz's states: 0x1c in a projectile, 0x04 getting up, 0x15 flying; fast motion also covers
+    // other launches and long drops. Our follow hold and wall close-in fought the fast arc and spun
+    // the view, so let the game's trailing camera have its way, snapping eye and look-at to it so
+    // they don't lag hundreds of units behind Taz and lose him.
+    float *c = (float *)cam;
+    BYTE *anim = PLAYER ? *(BYTE **)(PLAYER + 0x1c8) : NULL;
+    int state = anim ? *(int *)(anim + 0xb0) : 0;
+    float dx = c[12] - prev_point[0], dy = c[13] - prev_point[1], dz = c[14] - prev_point[2];
+    float speed = cam == prev_cam && FPS > 0 ? sqrtf(dx * dx + dy * dy + dz * dz) * FPS : 0;
+    prev_cam = cam, prev_point[0] = c[12], prev_point[1] = c[13], prev_point[2] = c[14];
+    if (state == 0x1c || state == 0x04) {
+        arm = 0;
+        rise = 0;
+        CAMERA_UPDATE(cam);
+        return;
+    }
+    if (!*(void **)(cam + 0xac) && (state == 0x15 || speed > 2500)) {
+        float eye_rate = c[0x1a], look_rate = c[0x1b];
+        c[0x1a] = 1; // the game's snap mode: eye at its destination, look-at at Taz
+        CAMERA_UPDATE(cam);
+        c[0x1a] = eye_rate;
+        c[0x1b] = look_rate;
+        arm = 0;
+        rise = 0;
+        tilt_step = 0;
+        return;
+    }
+    float before = heading(c + 8, c + 12), t = (GetTickCount() - mouse_time) / 1000.f;
     DWORD flags = *(DWORD *)(cam + 0x74);
     int hold = mouse_led && settings.wasd && settings.mouse && !(flags & 0x44);
     int follow = cam == mouse_cam && (flags & 0x1b00) == 0x1000 && !*(void **)(cam + 0xac); // not scripted, look-around or catching up
