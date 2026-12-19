@@ -956,6 +956,216 @@ def temple(cfg):
     return M.done()
 
 
+
+def safari_temple_roof(cfg):
+    """Zooney Tunes' entrance hall: a hipped stone roof over the three open portals, upper walls closing the bays
+    above the low side walls, and end panels under the hips, with purple triangle inlay like the arch bands.
+    Game space: x across the hall, z along it (outer portal at -8250, exit gate at -14900), y up."""
+    M = Mesh(53)
+    stone, pale, band, dark = srgb("#d3c8e8"), srgb("#e4dcf2"), srgb("#9f89c6"), srgb("#4a2c76")
+    under, top, moss = srgb("#c9bee2"), srgb("#ded4f0"), srgb("#3f9a3a")
+    cx = -4979.0
+    hx = 1705.0              # eave half width, x -6684 .. -3274
+    zf, zb = -7900.0, -15350.0
+    zrf, zrb = zf - 1000.0, zb + 1000.0   # ridge ends (the hips)
+    y_ue, y_ru = 3030.0, 3830.0           # eaves and ridge, underside
+    thick = 150.0
+    y_ut, y_rt = y_ue + thick, y_ru + thick
+
+    def frac(x, z):
+        side = 1.0 - abs(x - cx) / hx
+        front = (z - zf) / (zrf - zf)
+        back = (zb - z) / (zb - zrb)
+        return max(0.0, min(side, front, back))
+
+    def pt(x, z, below=False, off=0.0):
+        f = frac(x, z)
+        if below:
+            return np.array([x, y_ue + (y_ru - y_ue) * f + off, z])
+        return np.array([x, y_ut + (y_rt - y_ut) * f + off, z])
+
+    def face(pts, colour, up):
+        p = [np.asarray(q, float) for q in pts]
+        nn = np.cross(p[1] - p[0], p[2] - p[0])
+        nn /= max(np.linalg.norm(nn), 1e-9)
+        if nn[1] * (1 if up else -1) < 0:
+            nn = -nn
+        for k in range(1, len(p) - 1):
+            M.tris("d_stone", [p[0], p[k], p[k + 1]], np.tile(nn, (3, 1)), colour)
+
+    # Eave corners and ridge ends, top and underside.
+    A, B = (cx - hx, zf), (cx + hx, zf)
+    C, D = (cx + hx, zb), (cx - hx, zb)
+    rf, rb = (cx, zrf), (cx, zrb)
+    # Top slopes.
+    face([pt(*A), pt(*D), pt(*rb), pt(*rf)], top, True)
+    face([pt(*B), pt(*C), pt(*rb), pt(*rf)], top, True)
+    face([pt(*A), pt(*B), pt(*rf)], top, True)
+    face([pt(*D), pt(*C), pt(*rb)], top, True)
+    # Ceiling slopes.
+    face([pt(*A, below=True), pt(*D, below=True), pt(*rb, below=True), pt(*rf, below=True)], under, False)
+    face([pt(*B, below=True), pt(*C, below=True), pt(*rb, below=True), pt(*rf, below=True)], under, False)
+    face([pt(*A, below=True), pt(*B, below=True), pt(*rf, below=True)], under, False)
+    face([pt(*D, below=True), pt(*C, below=True), pt(*rb, below=True)], under, False)
+    # Eave fascia around the four sides.
+    for a, b, nrm in ((A, B, (0, 0, 1)), (B, C, (1, 0, 0)), (C, D, (0, 0, -1)), (D, A, (-1, 0, 0))):
+        top0, top1 = pt(*a), pt(*b)
+        bot0, bot1 = pt(*a, below=True), pt(*b, below=True)
+        p = [top0, top1, bot1, bot0]
+        nn = np.cross(p[1] - p[0], p[2] - p[0])
+        nn /= max(np.linalg.norm(nn), 1e-9)
+        if nn @ np.asarray(nrm, float) < 0:
+            nn = -nn
+        M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)),
+               pale)
+        # A purple drip band under the eave lip, on the vertical fascia.
+        q = [p[0] - (0, 44, 0), p[1] - (0, 44, 0), p[1] - (0, 92, 0), p[0] - (0, 92, 0)]
+        q = [q[0] + nn * 5, q[1] + nn * 5, q[2] + nn * 5, q[3] + nn * 5]
+        M.tris("d_stone", [q[0], q[1], q[2], q[0], q[2], q[3]], np.tile(nn, (6, 1)),
+               np.tile(band, (6, 1)))
+
+    # Purple stepping triangles along the eaves, top and ceiling, on all four slopes.
+    def tri(p1, p2, p3, colour, below, off):
+        face([pt(*p1, below=below, off=off), pt(*p2, below=below, off=off), pt(*p3, below=below, off=off)],
+             colour, not below)
+
+    for below, off in ((False, 9.0), (True, -9.0)):
+        # Long sides: bases near the eave, tips toward the ridge.
+        for sgn, xe in ((-1, cx - hx), (1, cx + hx)):
+            z = zf - 430.0
+            while z > zb + 430.0:
+                if z - 170 > zrb and z + 170 < zrf:
+                    d_base, d_tip = 520.0, 250.0
+                    xb, xt = xe - sgn * d_base, xe - sgn * d_tip
+                    tri((xb, z - 150), (xb, z + 150), (xt, z), dark, below, off)
+                    tri((xb - sgn * 110, z - 90), (xb - sgn * 110, z + 90), (xb - sgn * 10, z), band, below, off)
+                z -= 430.0
+        # Hip ends: three triangles across each end, tips toward the ridge.
+        for z_e, sgn in ((zf, 1), (zb, -1)):
+            for xo in (-620.0, 0.0, 620.0):
+                zb0 = z_e - sgn * 520.0
+                zt = z_e - sgn * 250.0
+                tri((cx + xo - 170, zb0), (cx + xo + 170, zb0), (cx + xo, zt), dark, below, off)
+                tri((cx + xo - 70, zb0 - sgn * 110), (cx + xo + 70, zb0 - sgn * 110), (cx + xo, zb0 - sgn * 10), band, below, off)
+
+    # Ridge beam, hip beams and a stepped crest at each end of the ridge.
+    M.beam("d_stone", pt(cx, zrf - 80) + (0, 30, 0), pt(cx, zrb + 80) + (0, 30, 0), (170, 90), pale, bevel=20)
+    for xe, ze, xr, zr_ in ((cx - hx, zf, cx, zrf), (cx + hx, zf, cx, zrf), (cx - hx, zb, cx, zrb), (cx + hx, zb, cx, zrb)):
+        a = np.array([xe, y_ut, ze]) + (0, 20, 0)
+        b = np.array([xr, y_rt, zr_]) + (0, 20, 0)
+        M.beam("d_stone", a, b, (74, 58), stone * 0.92, bevel=12)
+    for zc in (zrf, zrb):
+        M.box("d_stone", (cx - 190, y_rt - 10, zc - 190), (cx + 190, y_rt + 120, zc + 190), pale, bevel=18)
+        M.box("d_stone", (cx - 120, y_rt + 108, zc - 120), (cx + 120, y_rt + 240, zc + 120), stone, bevel=14)
+        M.box("d_stone", (cx - 58, y_rt + 228, zc - 58), (cx + 58, y_rt + 340, zc + 58), pale, bevel=10)
+        leaves(M, (cx, y_rt + 332, zc), 0.8, 1.3, 5, 260, 115, moss, droop=0.35)
+    # A little moss and leaves on the hips, where the roof meets the arches.
+    for xe, ze in ((cx - hx, zf), (cx + hx, zf), (cx - hx, zb), (cx + hx, zb)):
+        leaves(M, (xe + (70 if xe < cx else -70), y_ut + 30, ze + (90 if ze > zrb else -90)),
+               1.2, 0.45, 4, 230, 100, moss, droop=0.55)
+
+    # Upper side walls: the old low walls only reach ~830 high between the portals, so these continue from
+    # inside that wall up to the roof, leaning in like the original buttress faces, full length so the portal
+    # piers stand in front of them.
+    def wall(x_out, x_in0, x_in1, normal):
+        side_top = 1.0 - abs(x_in1 - cx) / hx
+        side_out = 1.0 - abs(x_out - cx) / hx
+        y_bot, y_knee = 780.0, 1950.0
+        nrm_in = np.array(normal, float)
+        nrm_out = -nrm_in
+        zs = {zf, zb, zrf, zrb}
+        for sf in (side_top, side_out):
+            zc1 = zf + sf * (zrf - zf)
+            zc2 = zb - sf * (zb - zrb)
+            zs |= {z for z in (zc1, zc2) if zb < z < zf}
+        zs = sorted(zs, reverse=True)
+        for z0, z1 in zip(zs, zs[1:]):
+            # inner face: slanted lower part, then vertical to just inside the roof slab
+            yt0, yt1 = pt(x_in1, z0, True, 58)[1], pt(x_in1, z1, True, 58)[1]
+            lower = [np.array([x_in0, y_bot, z0]), np.array([x_in1, y_knee, z0]), np.array([x_in1, y_knee, z1]), np.array([x_in0, y_bot, z1])]
+            upper = [np.array([x_in1, y_knee, z0]), np.array([x_in1, yt0, z0]), np.array([x_in1, yt1, z1]), np.array([x_in1, y_knee, z1])]
+            for p, col in ((lower, stone), (upper, stone)):
+                nn = np.cross(p[1] - p[0], p[2] - p[0])
+                nn /= max(np.linalg.norm(nn), 1e-9)
+                if nn @ nrm_in < 0:
+                    nn = -nn
+                M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)), np.tile(col, (6, 1)))
+            # outer face, vertical, pale like the exterior of the portals
+            ot0, ot1 = pt(x_out, z0, True, 58)[1], pt(x_out, z1, True, 58)[1]
+            p = [np.array([x_out, y_bot, z0]), np.array([x_out, ot0, z0]), np.array([x_out, ot1, z1]), np.array([x_out, y_bot, z1])]
+            nn = np.cross(p[1] - p[0], p[2] - p[0])
+            nn /= max(np.linalg.norm(nn), 1e-9)
+            if nn @ nrm_out < 0:
+                nn = -nn
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)), np.tile(pale, (6, 1)))
+        # Inner frieze: a purple band and a row of dark triangles just below it, proud but still behind the
+        # portal faces so those keep their own carving.
+        xf = x_in1 + (7.0 if nrm_in[0] > 0 else -7.0)
+        band_y = 2220.0
+        for z0 in np.arange(zf - 320.0, zb + 320.0, -360.0):
+            z1 = max(zb, z0 - 360.0)
+            if z0 - 360.0 < zb:
+                z1 = zb
+            p = [np.array([xf, band_y, z0]), np.array([xf, band_y + 70.0, z0]),
+                 np.array([xf, band_y + 70.0, z1]), np.array([xf, band_y, z1])]
+            nn = np.cross(p[1] - p[0], p[2] - p[0])
+            nn /= max(np.linalg.norm(nn), 1e-9)
+            if nn @ nrm_in < 0:
+                nn = -nn
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)), np.tile(band, (6, 1)))
+            zm = (z0 + z1) / 2
+            pp = [np.array([xf, band_y, z0 + 25.0]), np.array([xf, band_y, z1 - 25.0]),
+                  np.array([xf, band_y - 215.0, zm])]
+            n2 = np.cross(pp[1] - pp[0], pp[2] - pp[0])
+            n2 /= max(np.linalg.norm(n2), 1e-9)
+            if n2 @ nrm_in < 0:
+                n2 = -n2
+            M.tris("d_stone", pp, np.tile(n2, (3, 1)), np.tile(dark, (3, 1)))
+        # Exterior frieze on the plain outer face, matching the arches round the corner.
+        xfo = x_out + (-normal[0]) * 7.0
+        for z0 in np.arange(zf - 320.0, zb + 320.0, -360.0):
+            z1 = max(zb, z0 - 360.0)
+            if z0 - 360.0 < zb:
+                z1 = zb
+            p = [np.array([xfo, band_y, z0]), np.array([xfo, band_y + 70.0, z0]),
+                 np.array([xfo, band_y + 70.0, z1]), np.array([xfo, band_y, z1])]
+            nn = np.cross(p[1] - p[0], p[2] - p[0])
+            nn /= max(np.linalg.norm(nn), 1e-9)
+            if nn @ nrm_out < 0:
+                nn = -nn
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)), np.tile(band, (6, 1)))
+            zm = (z0 + z1) / 2
+            pp = [np.array([xfo, band_y, z0 + 25.0]), np.array([xfo, band_y, z1 - 25.0]),
+                  np.array([xfo, band_y - 215.0, zm])]
+            n2 = np.cross(pp[1] - pp[0], pp[2] - pp[0])
+            n2 /= max(np.linalg.norm(n2), 1e-9)
+            if n2 @ nrm_out < 0:
+                n2 = -n2
+            M.tris("d_stone", pp, np.tile(n2, (3, 1)), np.tile(dark, (3, 1)))
+    wall(-6440.0, -5910.0, -5795.0, (1, 0, 0))
+    wall(-3518.0, -4048.0, -4163.0, (-1, 0, 0))
+
+    # End panels closing the gap between the portals' peaks and the hip roof.
+    for zc, inward in ((-8120.0, -1), (-14980.0, 1)):
+        z0, z1 = (zc - 40.0, zc + 40.0) if inward < 0 else (zc - 40.0, zc + 40.0)
+        xL, xR = -6440.0, -3518.0
+        xs = np.linspace(xL, xR, 19)
+        ytop = [pt(x, zc, True, 56)[1] for x in xs]
+        # The face toward the tunnel.
+        zf_in = z0 if inward < 0 else z1
+        for a, b, ya, yb in zip(xs[:-1], xs[1:], ytop[:-1], ytop[1:]):
+            p = [np.array([a, 2500.0, zf_in]), np.array([b, 2500.0, zf_in]), np.array([b, yb, zf_in]), np.array([a, ya, zf_in])]
+            nn = np.array([0.0, 0.0, float(inward)])
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)), np.tile(stone, (6, 1)))
+        # Outer face, hidden by the portals but closing the slab.
+        zf_out = z1 if inward < 0 else z0
+        out_n = np.array([0.0, 0.0, -float(inward)])
+        for a, b, ya, yb in zip(xs[:-1], xs[1:], ytop[:-1], ytop[1:]):
+            p = [np.array([a, 2500.0, zf_out]), np.array([b, 2500.0, zf_out]), np.array([b, yb, zf_out]), np.array([a, ya, zf_out])]
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(out_n, (6, 1)), np.tile(pale, (6, 1)))
+    return M.done()
+
+
 def ice_gate(cfg):
     """The ice palace's tunnel mouth as a built arch: jambs and a ring of cut ice blocks with a keystone, a snow cap and
     icicles, standing where the game painted block lines round the hole. The opening is nowhere narrower than the game's;
@@ -1221,7 +1431,7 @@ def painted_courses(faces, columns, rows, rise, wall=False):
 
 
 BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle, "temple": temple, "ice_gate": ice_gate, "lagoon_castle": lagoon_castle,
-            "station": station}
+            "station": station, "safari_temple_roof": safari_temple_roof}
 
 
 def build(cfg):

@@ -1023,3 +1023,6 @@ for _level in ("safari", "rcsafari"):
     _cfg = LEVELS[_level]
     _cfg["tiles"] = dict(_cfg["tiles"], moss_cushion=dict(made="turf", period=0.32, px=512, detail=0.75, triplanar=True, two_sided=True, rough=0.96, normal=0.9))
     _cfg["materials"] = _cfg["materials"] + ("moss_cushion",)
+# A stone roof over the Zooney Tunes entrance hall: the open portals showed sky between the arches.
+for _level in ("safari", "rcsafari"):
+    LEVELS[_level]["buildings"] = dict(LEVELS[_level].get("buildings") or {}, safari_temple_roof={})
