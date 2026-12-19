@@ -956,6 +956,956 @@ def temple(cfg):
     return M.done()
 
 
+
+def safari_temple_roof(cfg):
+    """Zooney Tunes' entrance hall: a hipped temple roof over the three open portals, with a carved cornice,
+    lapped stone courses and painted purple frieze, panelled upper walls with pilasters and corbels, and a
+    coffered ceiling with beams and inlaid triangles. Game space: x across the hall, z along it (outer portal
+    at -8250, exit gate at -14900), y up."""
+    M = Mesh(53)
+    stone, pale = srgb("#c9bedf"), srgb("#e0d6ef")
+    band, dark, band_field = srgb("#8f77bd"), srgb("#462575"), srgb("#a28ccb")
+    under, top, seam = srgb("#b2a4d0"), srgb("#cfc4e3"), srgb("#8f81ad")
+    moss = srgb("#3f9a3a")
+    cx = -4979.0
+    hx = 1705.0              # eave half width, x -6684 .. -3274
+    zf, zb = -7900.0, -15350.0
+    zrf, zrb = zf - 1000.0, zb + 1000.0   # ridge ends (the hips)
+    y_ue, y_ru = 3030.0, 3830.0           # eaves and ridge, underside
+    thick = 150.0
+    y_ut, y_rt = y_ue + thick, y_ru + thick
+    xwL, xwR = -5795.0, -4163.0           # upper side walls' inner faces (vertical part)
+    xoL, xoR = -6440.0, -3518.0           # their outer faces
+    slope = (y_ru - y_ue) / hx
+    nslope = math.hypot(1.0, slope)
+
+    def frac(x, z):
+        side = 1.0 - abs(x - cx) / hx
+        front = (z - zf) / (zrf - zf)
+        back = (zb - z) / (zb - zrb)
+        return max(0.0, min(side, front, back))
+
+    def under_y(x, z):
+        return y_ue + (y_ru - y_ue) * frac(x, z)
+
+    A, B = (cx - hx, zf), (cx + hx, zf)
+    C, D = (cx + hx, zb), (cx - hx, zb)
+    rf, rb = (cx, zrf), (cx, zrb)
+    FACES = {"left": (A, D, rf, rb), "right": (B, C, rf, rb), "front": (A, B, rf, rf), "back": (D, C, rb, rb)}
+    EAVE = {}
+    RIDGE = {}
+    FACE_N = {}
+    for name, (e0, e1, r0, r1) in FACES.items():
+        e0, e1, r0, r1 = (np.asarray(q, float) for q in (e0, e1, r0, r1))
+        EAVE[name] = float(np.linalg.norm(e1 - e0))
+        RIDGE[name] = float(np.linalg.norm(r1 - r0))
+
+        def fp(u, v):
+            xy = (1 - v) * ((1 - u) * e0 + u * e1) + v * ((1 - u) * r0 + u * r1)
+            return np.array([xy[0], y_ut + (y_rt - y_ut) * v, xy[1]])
+        p0 = fp(0.5, 0.25)
+        du_ = fp(0.55, 0.25) - fp(0.45, 0.25)
+        dv_ = fp(0.5, 0.30) - fp(0.5, 0.20)
+        n_ = np.cross(du_, dv_)
+        n_ /= np.linalg.norm(n_)
+        if n_[1] < 0:
+            n_ = -n_
+        FACE_N[name] = n_
+
+    def quad(pts, colour, towards, mat="d_stone"):
+        M.quad(mat, pts, colour, towards)
+
+    def tri(a, b, c, colour, towards, mat="d_stone"):
+        nn = np.cross(b - a, c - a)
+        ln = np.linalg.norm(nn)
+        if ln < 1e-9:
+            return
+        nn /= ln
+        if nn @ np.asarray(towards, float) < 0:
+            nn = -nn
+        M.tris(mat, [a, b, c], np.tile(nn, (3, 1)), colour)
+
+    def polygon(pts, colour, towards, mat="d_stone"):
+        for k in range(1, len(pts) - 1):
+            tri(pts[0], pts[k], pts[k + 1], colour, towards, mat)
+
+    def roof_pt(name, u, v, below=False, off=0.0):
+        e0, e1, r0, r1 = (np.asarray(q, float) for q in FACES[name])
+        xy = (1 - v) * ((1 - u) * e0 + u * e1) + v * ((1 - u) * r0 + u * r1)
+        y = (y_ue + (y_ru - y_ue) * v) if below else (y_ut + (y_rt - y_ut) * v)
+        p = np.array([xy[0], y, xy[1]])
+        n = FACE_N[name]
+        return p - n * off if below else p + n * off
+
+    def roof_slab(name, u0, u1, v0, v1, lift, colour, below=False, edges=True, edge_shade=0.80):
+        n = -FACE_N[name] if below else FACE_N[name]
+        pts = [roof_pt(name, u0, v0, below, lift), roof_pt(name, u1, v0, below, lift),
+               roof_pt(name, u1, v1, below, lift), roof_pt(name, u0, v1, below, lift)]
+        quad(pts, colour, n)
+        if not edges or lift <= 0.5:
+            return
+        cen = roof_pt(name, 0.5 * (u0 + u1), 0.5 * (v0 + v1), below, 0.0)
+        edge_col = (np.asarray(colour, np.float32) * edge_shade).astype(np.float32)
+        for (ua, va), (ub, vb) in (((u0, v0), (u1, v0)), ((u1, v0), (u1, v1)), ((u1, v1), (u0, v1)), ((u0, v1), (u0, v0))):
+            p0 = roof_pt(name, ua, va, below, 0.0)
+            p1 = roof_pt(name, ub, vb, below, 0.0)
+            q0 = roof_pt(name, ua, va, below, lift)
+            q1 = roof_pt(name, ub, vb, below, lift)
+            mid = (p0 + p1) * 0.5
+            quad([p0, p1, q1, q0], edge_col, mid - cen)
+
+    def face_fret(name, uc, vlo, vhi, hw_u, off, colour, below=False, steps=3):
+        n = -FACE_N[name] if below else FACE_N[name]
+        for k in range(steps):
+            va = vlo + (vhi - vlo) * k / steps
+            vb = vlo + (vhi - vlo) * (k + 1) / steps
+            hw = hw_u * (steps - k) / steps
+            pts = [roof_pt(name, uc - hw, va, below, off), roof_pt(name, uc + hw, va, below, off),
+                   roof_pt(name, uc + hw, vb, below, off), roof_pt(name, uc - hw, vb, below, off)]
+            quad(pts, colour, n)
+
+    def face_tri(name, uv, off, colour, below=False):
+        n = -FACE_N[name] if below else FACE_N[name]
+        p = [roof_pt(name, u, v, below, off) for u, v in uv]
+        tri(p[0], p[1], p[2], colour, n)
+
+    def pslab(xface, nx, off0, off1, z0, z1, y0, y1, colour, edges=True, shade=0.82):
+        def P(off, y, z):
+            return np.array([xface + nx * off, y, z])
+        quad([P(off1, y0, z0), P(off1, y0, z1), P(off1, y1, z1), P(off1, y1, z0)], colour, (nx, 0, 0))
+        if not edges or off1 - off0 <= 0.2:
+            return
+        c = (np.asarray(colour, np.float32) * shade).astype(np.float32)
+        for y, ty in ((y0, -1), (y1, 1)):
+            quad([P(off0, y, z0), P(off0, y, z1), P(off1, y, z1), P(off1, y, z0)], c, (0, ty, 0))
+        for z, tz in ((z0, -1), (z1, 1)):
+            quad([P(off0, y0, z), P(off0, y1, z), P(off1, y1, z), P(off1, y0, z)], c, (0, 0, tz))
+
+    def zslab(zface, nz, off0, off1, x0, x1, y0, y1, colour, edges=True, shade=0.82):
+        def P(off, x, y):
+            return np.array([x, y, zface + nz * off])
+        quad([P(off1, x0, y0), P(off1, x1, y0), P(off1, x1, y1), P(off1, x0, y1)], colour, (0, 0, nz))
+        if not edges or off1 - off0 <= 0.2:
+            return
+        c = (np.asarray(colour, np.float32) * shade).astype(np.float32)
+        for y, ty in ((y0, -1), (y1, 1)):
+            quad([P(off0, x0, y), P(off0, x1, y), P(off1, x1, y), P(off1, x0, y)], c, (0, ty, 0))
+        for x, tx in ((x0, -1), (x1, 1)):
+            quad([P(off0, x, y0), P(off0, x, y1), P(off1, x, y1), P(off1, x, y0)], c, (tx, 0, 0))
+
+    def ceil_pt(x, z, off=0.0):
+        n = np.array([slope if x < cx else -slope, -1.0, 0.0]) / nslope
+        return np.array([x, under_y(x, z), z]) + n * off
+
+    def ceil_quad(x0, x1, z0, z1, off, colour):
+        quad([ceil_pt(x0, z0, off), ceil_pt(x1, z0, off), ceil_pt(x1, z1, off), ceil_pt(x0, z1, off)], colour, (0, -1, 0))
+
+    def ceil_tri(p, off, colour):
+        q = [ceil_pt(x, z, off) for x, z in p]
+        tri(q[0], q[1], q[2], colour, (0, -1, 0))
+
+    # ---- Roof base and tops
+    for name in FACES:
+        polygon([roof_pt(name, 0, 0), roof_pt(name, 1, 0), roof_pt(name, 1, 1), roof_pt(name, 0, 1)], seam, (0, 1, 0))
+        polygon([roof_pt(name, 0, 0, True), roof_pt(name, 1, 0, True), roof_pt(name, 1, 1, True), roof_pt(name, 0, 1, True)],
+                under, (0, -1, 0))
+
+    for name in FACES:
+        L = EAVE[name]
+        # Eave stone lip
+        nb = max(2, int(round(L / 620)))
+        for i in range(nb):
+            u0 = max(0.004, i / nb + 0.0015)
+            u1 = min(0.996, (i + 1) / nb - 0.0015)
+            if u1 > u0:
+                roof_slab(name, u0, u1, 0.006, 0.066, 18, M.tone(stone, 0.05))
+        # Purple triangle frieze framed in pale stone
+        roof_slab(name, 0.004, 0.996, 0.085, 0.265, 15, band_field)
+        for va, vb in ((0.085, 0.108), (0.242, 0.265)):
+            roof_slab(name, 0.004, 0.996, va, vb, 23, pale)
+        count = 15 if name in ("left", "right") else 3
+        hw = 0.020 if name in ("left", "right") else 0.075
+        for i in range(count):
+            uc = (i + 0.5) / count
+            face_fret(name, uc, 0.124, 0.238, hw, 30, dark)
+        # Lapped pale stone courses
+        v0t, v1t = 0.285, 0.935
+        courses = 5
+        for c in range(courses):
+            va = v0t + (v1t - v0t) * c / courses
+            vb = v0t + (v1t - v0t) * (c + 1) / courses
+            vmid = 0.5 * (va + vb)
+            width_v = L * (1 - vmid) + RIDGE[name] * vmid
+            cols = max(2, int(round(width_v / 600.0)))
+            shift = 0.5 / cols if c % 2 else 0.0
+            vgap = 7.0 / 1800.0
+            for j in range(-1, cols):
+                ua = max(0.006, shift + j / cols)
+                ub = min(0.994, shift + (j + 1) / cols)
+                ugap = 7.0 / max(width_v, 500.0)
+                ua2, ub2 = ua + ugap, ub - ugap
+                va2, vb2 = va + vgap, vb - vgap
+                if ub2 - ua2 <= 0.002 or vb2 - va2 <= 0.004:
+                    continue
+                base = top
+                if M.rng.random() < 0.16:
+                    base = stone if M.rng.random() < 0.5 else pale
+                col = np.clip(base * (0.91 + M.rng.uniform(0, 0.14)), 0, 1).astype(np.float32)
+                roof_slab(name, ua2, ub2, va2, vb2, 11 + M.rng.uniform(0, 4), col)
+
+    # ---- Eave fascia with layered molding and a purple dentil band
+    def fascia(a, b, n_out):
+        a = np.asarray(a, float)
+        b = np.asarray(b, float)
+        n_out = np.asarray(n_out, float)
+        d = b - a
+        L = np.linalg.norm(d)
+        dir_ = d / L
+
+        def fpt(s, y, out=0.0):
+            p = a + dir_ * s + n_out[[0, 2]] * out
+            return np.array([p[0], y, p[1]])
+
+        def fband(y0, y1, out, colour, edges_from=None):
+            quad([fpt(0, y0, out), fpt(L, y0, out), fpt(L, y1, out), fpt(0, y1, out)], colour, n_out)
+            if edges_from is not None and out - edges_from > 0.2:
+                c = (np.asarray(colour, np.float32) * 0.82).astype(np.float32)
+                quad([fpt(0, y0, edges_from), fpt(L, y0, edges_from), fpt(L, y0, out), fpt(0, y0, out)], c, (0, -1, 0))
+                quad([fpt(0, y1, edges_from), fpt(L, y1, edges_from), fpt(L, y1, out), fpt(0, y1, out)], c, (0, 1, 0))
+
+        fband(y_ue, y_ut, 0.0, stone)
+        fband(y_ue, y_ue + 24, 16, pale, edges_from=0)
+        fband(y_ut - 36, y_ut, 24, pale, edges_from=0)
+        fband(y_ue + 30, y_ut - 40, 10, band_field, edges_from=0)
+        n = max(3, int(round(L / 300)))
+        ylo, yhi = y_ue + 34, y_ut - 42
+        for i in range(n):
+            mid = (i + 0.5) / n * L
+            for k in range(2):
+                yt = yhi - (yhi - ylo) * k / 2
+                yb = yhi - (yhi - ylo) * (k + 1) / 2
+                hw = 52.0 * (2 - k) / 2
+                quad([fpt(mid - hw, yb, 16), fpt(mid + hw, yb, 16), fpt(mid + hw, yt, 16), fpt(mid - hw, yt, 16)], dark, n_out)
+
+    fascia(A, D, (-1, 0, 0))
+    fascia(B, C, (1, 0, 0))
+    fascia(B, A, (0, 0, 1))
+    fascia(D, C, (0, 0, -1))
+
+    # ---- Hip and ridge beams, crenellated ridge crest and end pedestals
+    for corner, rend in ((A, rf), (B, rf), (D, rb), (C, rb)):
+        a = np.array([corner[0], y_ut + 8, corner[1]])
+        b = np.array([rend[0], y_rt + 8, rend[1]])
+        M.beam("d_stone", a, b, (132, 86), M.tone(stone, 0.04), bevel=16)
+        up = np.array([0.0, 42.0, 0.0])
+        M.beam("d_stone", a + up, b + up, (76, 38), pale, bevel=10)
+    M.beam("d_stone", (cx, y_rt + 22, zrf - 40), (cx, y_rt + 22, zrb + 40), (190, 112), stone, bevel=22)
+    M.beam("d_stone", (cx, y_rt + 88, zrf + 80), (cx, y_rt + 88, zrb - 80), (112, 54), pale, bevel=14)
+    n_m = 7
+    za, zb2 = zrf - 560.0, zrb + 560.0
+    for i in range(n_m):
+        zc = za + (zb2 - za) * (i + 0.5) / n_m
+        M.box("d_stone", (cx - 62, y_rt + 92, zc - 125), (cx + 62, y_rt + 235, zc + 125), M.tone(pale, 0.04), bevel=14)
+        for sg in (-1, 1):
+            x = cx + sg * 66
+            pts = [np.array([x, y_rt + 108, zc]), np.array([x, y_rt + 165, zc + 68]),
+                   np.array([x, y_rt + 222, zc]), np.array([x, y_rt + 165, zc - 68])]
+            quad(pts, dark, (sg, 0, 0))
+    for zc in (zrf, zrb):
+        M.box("d_stone", (cx - 205, y_rt - 20, zc - 205), (cx + 205, y_rt + 95, zc + 205), stone, bevel=18)
+        M.box("d_stone", (cx - 170, y_rt + 90, zc - 170), (cx + 170, y_rt + 160, zc + 170), band, bevel=10)
+        M.box("d_stone", (cx - 130, y_rt + 150, zc - 130), (cx + 130, y_rt + 260, zc + 130), pale, bevel=16)
+        M.box("d_stone", (cx - 60, y_rt + 250, zc - 60), (cx + 60, y_rt + 345, zc + 60), stone, bevel=10)
+        leaves(M, (cx, y_rt + 340, zc), 0.9, 1.3, 6, 300, 125, moss, droop=0.35)
+    for xe, ze in ((cx - hx, zf), (cx + hx, zf), (cx - hx, zb), (cx + hx, zb)):
+        tin = 1 if ze > zrb else -1
+        leaves(M, (xe + (-70 if xe < cx else 70), y_ut + 30, ze + 90 * tin), 1.15, 0.45, 4, 230, 105, moss, droop=0.55)
+
+    # ---- Side walls: the game's low wall line carried up to the roof
+    def wall(x_out, x_in0, x_in1, normal):
+        side_top = 1.0 - abs(x_in1 - cx) / hx
+        side_out = 1.0 - abs(x_out - cx) / hx
+        y_bot, y_knee = 780.0, 1950.0
+        nrm_in = np.array(normal, float)
+        nrm_out = -nrm_in
+        zs = {zf, zb, zrf, zrb}
+        for sf in (side_top, side_out):
+            zc1 = zf + sf * (zrf - zf)
+            zc2 = zb - sf * (zb - zrb)
+            zs |= {z for z in (zc1, zc2) if zb < z < zf}
+        zs = sorted(zs, reverse=True)
+        for z0, z1 in zip(zs, zs[1:]):
+            yt0, yt1 = pt(x_in1, z0, True, 58)[1], pt(x_in1, z1, True, 58)[1]
+            lower = [np.array([x_in0, y_bot, z0]), np.array([x_in1, y_knee, z0]), np.array([x_in1, y_knee, z1]), np.array([x_in0, y_bot, z1])]
+            upper = [np.array([x_in1, y_knee, z0]), np.array([x_in1, yt0, z0]), np.array([x_in1, yt1, z1]), np.array([x_in1, y_knee, z1])]
+            for p, col in ((lower, stone), (upper, stone)):
+                nn = np.cross(p[1] - p[0], p[2] - p[0])
+                nn /= max(np.linalg.norm(nn), 1e-9)
+                if nn @ nrm_in < 0:
+                    nn = -nn
+                M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)), np.tile(col, (6, 1)))
+            ot0, ot1 = pt(x_out, z0, True, 58)[1], pt(x_out, z1, True, 58)[1]
+            p = [np.array([x_out, y_bot, z0]), np.array([x_out, ot0, z0]), np.array([x_out, ot1, z1]), np.array([x_out, y_bot, z1])]
+            nn = np.cross(p[1] - p[0], p[2] - p[0])
+            nn /= max(np.linalg.norm(nn), 1e-9)
+            if nn @ nrm_out < 0:
+                nn = -nn
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)), np.tile(pale, (6, 1)))
+        # The lower frieze already on the walls
+        xf = x_in1 + (7.0 if nrm_in[0] > 0 else -7.0)
+        band_y = 2220.0
+        for z0 in np.arange(zf - 320.0, zb + 320.0, -360.0):
+            z1 = max(zb, z0 - 360.0)
+            if z0 - 360.0 < zb:
+                z1 = zb
+            p = [np.array([xf, band_y, z0]), np.array([xf, band_y + 70.0, z0]),
+                 np.array([xf, band_y + 70.0, z1]), np.array([xf, band_y, z1])]
+            nn = np.cross(p[1] - p[0], p[2] - p[0])
+            nn /= max(np.linalg.norm(nn), 1e-9)
+            if nn @ nrm_in < 0:
+                nn = -nn
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)), np.tile(band, (6, 1)))
+            zm = (z0 + z1) / 2
+            pp = [np.array([xf, band_y, z0 + 25.0]), np.array([xf, band_y, z1 - 25.0]),
+                  np.array([xf, band_y - 215.0, zm])]
+            n2 = np.cross(pp[1] - pp[0], pp[2] - pp[0])
+            n2 /= max(np.linalg.norm(n2), 1e-9)
+            if n2 @ nrm_in < 0:
+                n2 = -n2
+            M.tris("d_stone", pp, np.tile(n2, (3, 1)), np.tile(dark, (3, 1)))
+        xfo = x_out + (-normal[0]) * 7.0
+        for z0 in np.arange(zf - 320.0, zb + 320.0, -360.0):
+            z1 = max(zb, z0 - 360.0)
+            if z0 - 360.0 < zb:
+                z1 = zb
+            p = [np.array([xfo, band_y, z0]), np.array([xfo, band_y + 70.0, z0]),
+                 np.array([xfo, band_y + 70.0, z1]), np.array([xfo, band_y, z1])]
+            nn = np.cross(p[1] - p[0], p[2] - p[0])
+            nn /= max(np.linalg.norm(nn), 1e-9)
+            if nn @ nrm_out < 0:
+                nn = -nn
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(nn, (6, 1)), np.tile(band, (6, 1)))
+            zm = (z0 + z1) / 2
+            pp = [np.array([xfo, band_y, z0 + 25.0]), np.array([xfo, band_y, z1 - 25.0]),
+                  np.array([xfo, band_y - 215.0, zm])]
+            n2 = np.cross(pp[1] - pp[0], pp[2] - pp[0])
+            n2 /= np.maximum(np.linalg.norm(n2), 1e-9)
+            if n2 @ nrm_out < 0:
+                n2 = -n2
+            M.tris("d_stone", pp, np.tile(n2, (3, 1)), np.tile(dark, (3, 1)))
+
+    def pt(x, z, below=False, off=0.0):  # old helper kept for the wall top line
+        f = frac(x, z)
+        if below:
+            return np.array([x, y_ue + (y_ru - y_ue) * f + off, z])
+        return np.array([x, y_ut + (y_rt - y_ut) * f + off, z])
+
+    wall(xoL, -5910.0, xwL, (1, 0, 0))
+    wall(xoR, -4048.0, xwR, (-1, 0, 0))
+
+    # ---- Lower sloped walls (game y 780..1950): plinth, framed inlay bays, frieze, cornice, pilasters
+    beam_z = list(np.linspace(zrf - 100.0, zrb + 100.0, 6))
+    panel_slab = srgb("#b4a6d1")
+    lz = [-8020.0] + beam_z + [-15150.0]
+    y0l, y1l = 780.0, 1950.0
+    for sx, xa, xb in ((1, -5910.0, xwL), (-1, -4048.0, xwR)):
+        kk = (xb - xa) / (y1l - y0l)
+        nn = math.hypot(1.0, kk)
+        nxl, nyl = sx / nn, -abs(kk) / nn
+
+        def lp(y, z, off=0.0):
+            x = xa + kk * (y - y0l)
+            return np.array([x + nxl * off, y + nyl * off, z])
+
+        def lquad(y0_, y1_, z0_, z1_, off, colour):
+            quad([lp(y0_, z0_, off), lp(y0_, z1_, off), lp(y1_, z1_, off), lp(y1_, z0_, off)], colour, (sx, 0, 0))
+
+        def lslab(y0_, y1_, z0_, z1_, off0, off1, colour, edges=True, shade=0.82):
+            lquad(y0_, y1_, z0_, z1_, off1, colour)
+            if not edges or off1 - off0 <= 0.2:
+                return
+            c = (np.asarray(colour, np.float32) * shade).astype(np.float32)
+            quad([lp(y0_, z0_, off0), lp(y0_, z1_, off0), lp(y0_, z1_, off1), lp(y0_, z0_, off1)], c, (0, -1, 0))
+            quad([lp(y1_, z0_, off0), lp(y1_, z1_, off0), lp(y1_, z1_, off1), lp(y1_, z0_, off1)], c, (0, 1, 0))
+            quad([lp(y0_, z0_, off0), lp(y1_, z0_, off0), lp(y1_, z0_, off1), lp(y0_, z0_, off1)], c, (0, 0, -1))
+            quad([lp(y0_, z1_, off0), lp(y1_, z1_, off0), lp(y1_, z1_, off1), lp(y0_, z1_, off1)], c, (0, 0, 1))
+
+        def ldiamond(yc, zc, hh, hw_, off, colour):
+            M.quad("d_stone", [lp(yc, zc - hw_, off), lp(yc + hh, zc, off), lp(yc, zc + hw_, off), lp(yc - hh, zc, off)],
+                   colour, (sx, 0, 0))
+
+        # base plinth with purple inlay
+        lslab(780.0, 930.0, zb, zf, 0, 26, pale)
+        lslab(828.0, 862.0, zb, zf, 26, 32, band)
+
+        # framed inlay bays between the pilasters
+        for za, zb_ in zip(lz, lz[1:]):
+            pz0, pz1 = zb_ + 118.0, za - 118.0
+            if pz1 - pz0 < 160.0:
+                continue
+            fy0, fy1, fb = 948.0, 1658.0, 46.0
+            iy0, iy1 = fy0 + fb, fy1 - fb
+            lslab(iy0, iy1, pz0 + fb, pz1 - fb, 0, 2, panel_slab, edges=False)
+            lslab(iy1, fy1, pz0, pz1, 0, 15, pale)
+            lslab(fy0, iy0, pz0, pz1, 0, 15, pale)
+            lslab(iy0, iy1, pz0, pz0 + fb, 0, 15, pale)
+            lslab(iy0, iy1, pz1 - fb, pz1, 0, 15, pale)
+            zc = 0.5 * (pz0 + pz1)
+            w_in = (pz1 - fb) - (pz0 + fb)
+            hw = min(215.0, 0.31 * w_in)
+            y_b, y_t = 1532.0, 1044.0
+            out = [(y_b, zc - hw), (y_b, zc + hw), (y_t, zc)]
+            tr = [lp(y, z, 13) for y, z in out]
+            tri(tr[0], tr[1], tr[2], band, (sx, 0, 0))
+            cy, cz = (2 * y_b + y_t) / 3.0, zc
+            k = 0.72
+            inn = [(cy + k * (y - cy), cz + k * (z - cz)) for y, z in out]
+            tr = [lp(y, z, 17) for y, z in inn]
+            tri(tr[0], tr[1], tr[2], dark, (sx, 0, 0))
+            if w_in > 520.0:
+                for zd in (pz0 + 120.0, pz1 - 120.0):
+                    ldiamond(1552.0, zd, 52.0, 44.0, 13, band)
+                    ldiamond(1552.0, zd, 34.0, 28.0, 17, dark)
+
+        # frieze band with a row of dark stepped frets
+        lquad(1658.0, 1890.0, zb, zf, 12, band_field)
+        lslab(1658.0, 1684.0, zb, zf, 0, 22, pale)
+        lslab(1864.0, 1890.0, zb, zf, 0, 22, pale)
+        z_f0, z_f1 = -8040.0, -15120.0
+        nf = max(4, int(round(abs(z_f1 - z_f0) / 245.0)))
+        for i in range(nf):
+            zc = z_f0 + (z_f1 - z_f0) * (i + 0.5) / nf
+            for k in range(3):
+                yt = 1852.0 - k * 46.0
+                yb = yt - 46.0
+                hw = 98.0 * (3 - k) / 3.0
+                lslab(yb, yt, zc - hw, zc + hw, 12, 18, dark, edges=False)
+
+        # cornice meeting the upper wall's base molding
+        lslab(1890.0, 1956.0, zb, zf, 0, 30, pale)
+        lslab(1908.0, 1928.0, zb, zf, 30, 35, band_field)
+
+        # pilasters with stepped bases/capitals and purple inlay
+        for zc in lz:
+            lslab(820.0, 1815.0, zc - 64.0, zc + 64.0, 0, 34, M.tone(stone, 0.03))
+            lslab(780.0, 852.0, zc - 84.0, zc + 84.0, 0, 40, pale)
+            lslab(1795.0, 1868.0, zc - 86.0, zc + 86.0, 0, 38, pale)
+            lslab(1868.0, 1912.0, zc - 68.0, zc + 68.0, 0, 34, M.tone(pale, 0.02))
+            lslab(1230.0, 1620.0, zc - 17.0, zc + 17.0, 34, 39, band, edges=False)
+            ldiamond(1425.0, zc, 58.0, 36.0, 40, dark)
+
+    # ---- Low corridor walls (game y 0..820): the original painted faces are covered with a modelled
+    # dado of alternating stepped-triangle plaques and leaf niches, plinth, pilasters and cornice.
+    low_greens = (srgb("#3fa72f"), srgb("#65c83d"), srgb("#2f8a26"), srgb("#7fd653"))
+    for sx, ox0, klow in ((1, -5936.0, 0.0897), (-1, -3996.7, -0.09465)):
+        lnn = math.hypot(1.0, klow)
+        lnx, lny = sx / lnn, -abs(klow) / lnn
+
+        def lop(y, z, off=0.0):
+            return np.array([ox0 + klow * y + lnx * off, y + lny * off, z])
+
+        def loslab(y0_, y1_, z0_, z1_, off0, off1, colour, edges=True, shade=0.82):
+            quad([lop(y0_, z0_, off1), lop(y0_, z1_, off1), lop(y1_, z1_, off1), lop(y1_, z0_, off1)], colour, (sx, 0, 0))
+            if not edges or off1 - off0 <= 0.2:
+                return
+            c = (np.asarray(colour, np.float32) * shade).astype(np.float32)
+            quad([lop(y0_, z0_, off0), lop(y0_, z1_, off0), lop(y0_, z1_, off1), lop(y0_, z0_, off1)], c, (0, -1, 0))
+            quad([lop(y1_, z0_, off0), lop(y1_, z1_, off0), lop(y1_, z1_, off1), lop(y1_, z0_, off1)], c, (0, 1, 0))
+            quad([lop(y0_, z0_, off0), lop(y1_, z0_, off0), lop(y1_, z0_, off1), lop(y0_, z0_, off1)], c, (0, 0, -1))
+            quad([lop(y0_, z1_, off0), lop(y1_, z1_, off0), lop(y1_, z1_, off1), lop(y0_, z1_, off1)], c, (0, 0, 1))
+
+        def lodiamond(yc, zc, hh, hw_, off, colour):
+            M.quad("d_stone", [lop(yc, zc - hw_, off), lop(yc + hh, zc, off), lop(yc, zc + hw_, off), lop(yc - hh, zc, off)],
+                   colour, (sx, 0, 0))
+
+        # plinth and top cornice run the whole length
+        loslab(6.0, 74.0, -8010.0, -15290.0, 0, 20, pale)
+        loslab(34.0, 56.0, -8010.0, -15290.0, 20, 24, band)
+        loslab(726.0, 818.0, -8010.0, -15290.0, 0, 24, pale)
+        loslab(750.0, 774.0, -8010.0, -15290.0, 24, 28, band)
+        nmod = 12
+        step = (15290.0 - 8010.0) / nmod
+        for i in range(nmod):
+            zhi = -8010.0 - i * step
+            zlo = zhi - step
+            pa, pb = zlo + 28.0, zhi - 28.0
+            if i % 2 == 0:
+                # framed plaque with a downward stepped triangle
+                fy0, fy1, fb = 88.0, 726.0, 40.0
+                iy0, iy1 = fy0 + fb, fy1 - fb
+                loslab(iy0, iy1, pa + fb, pb - fb, 0, 2, panel_slab, edges=False)
+                loslab(iy1, fy1, pa, pb, 0, 16, pale)
+                loslab(fy0, iy0, pa, pb, 0, 16, pale)
+                loslab(iy0, iy1, pa, pa + fb, 0, 16, pale)
+                loslab(iy0, iy1, pb - fb, pb, 0, 16, pale)
+                zc = 0.5 * (pa + pb)
+                hw = min(178.0, 0.34 * (pb - pa - 2 * fb))
+                y_b, y_t = 660.0, 176.0
+                tr = [lop(y_b, zc - hw, 13), lop(y_b, zc + hw, 13), lop(y_t, zc, 13)]
+                tri(tr[0], tr[1], tr[2], band, (sx, 0, 0))
+                cy = (2 * y_b + y_t) / 3.0
+                k = 0.72
+                tr = [lop(cy + k * (y - cy), zc + k * (z - zc), 17) for y, z in ((y_b, zc - hw), (y_b, zc + hw), (y_t, zc))]
+                tri(tr[0], tr[1], tr[2], dark, (sx, 0, 0))
+                for zd in (pa + 64.0, pb - 64.0):
+                    lodiamond(128.0, zd, 26.0, 22.0, 13, band)
+                    lodiamond(128.0, zd, 16.0, 14.0, 17, dark)
+            else:
+                # stone-framed niche with sculpted green leaves over a purple back
+                fy0, fy1, fb = 88.0, 726.0, 40.0
+                iy0, iy1 = fy0 + fb, fy1 - fb
+                loslab(fy0, fy1, pa, pb, 0, 18, pale)
+                loslab(iy0, iy1, pa + fb, pb - fb, 18, 22, dark)
+                zc = 0.5 * (pa + pb)
+                hwid = (pb - pa) * 0.5 - fb
+                # central upright leaf, two side leaves and a pendant leaf from the top
+                specs = [
+                    ((0.0, 0.0), (0.0, 1.0), 498.0, 236.0, 0),
+                    ((-0.44, 0.04), (-0.36, 1.0), 410.0, 196.0, 1),
+                    ((0.44, 0.04), (0.36, 1.0), 410.0, 196.0, 1),
+                    ((0.0, 0.0), (0.0, -1.0), 300.0, 156.0, 2),
+                ]
+                ts = np.linspace(0.03, 1.0, 8)
+                acs = np.array([-1.0, -0.45, 0.0, 0.45, 1.0])
+                for (zoff, yoff), (az, ay), ln, wd, gi in specs:
+                    if ay > 0:
+                        rz, ry = zc + zoff * hwid, 130.0 + yoff * 680.0
+                    else:
+                        rz, ry = zc + zoff * hwid, 688.0
+                    root = lop(ry, rz, 25.0)
+                    ax = np.array([0.0, float(ay), float(az)])
+                    ax /= np.linalg.norm(ax)
+                    lat = np.array([0.0, -ax[2], ax[1]])
+                    base = low_greens[gi]
+                    grid = []
+                    for t in ts:
+                        hw = wd * 0.5 * math.sin(math.pi * min(t, 0.999) ** 0.75) ** 0.8
+                        ridge = 22.0 * math.sin(math.pi * t) ** 0.7
+                        row = []
+                        for ac_ in acs:
+                            p = root + ax * (ln * t) + lat * (hw * ac_) + np.array([lnx, lny, 0.0]) * (ridge * (1.0 - abs(ac_)))
+                            shade = 1.06 if ac_ == 0.0 else (0.82 if ac_ < 0 else 0.97)
+                            row.append((p, np.clip(base * shade, 0, 1)))
+                        grid.append(row)
+                    for r0 in range(len(ts) - 1):
+                        for c0 in range(len(acs) - 1):
+                            a, b = grid[r0][c0], grid[r0][c0 + 1]
+                            c_, d = grid[r0 + 1][c0 + 1], grid[r0 + 1][c0]
+                            M.quad("prop", [b[0], a[0], d[0], c_[0]], (b[1] + a[1] + c_[1] + d[1]) / 4.0, (sx, 0, 0))
+                            back = [b[0], a[0], d[0], c_[0]] - np.array([lnx, lny, 0.0]) * 1.6
+                            M.quad("prop", [back[1], back[0], back[3], back[2]], (b[1] + a[1] + c_[1] + d[1]) / 4.0 * 0.72, (-sx, 0, 0))
+        # pilasters at the module joints
+        for i in range(nmod + 1):
+            zc = -8010.0 - i * step
+            loslab(62.0, 818.0, zc - 21.0, zc + 21.0, 0, 26, M.tone(stone, 0.03))
+            loslab(6.0, 96.0, zc - 32.0, zc + 32.0, 0, 32, pale)
+            loslab(770.0, 836.0, zc - 33.0, zc + 33.0, 0, 32, pale)
+            loslab(330.0, 530.0, zc - 11.0, zc + 11.0, 26, 30, band, edges=False)
+            lodiamond(430.0, zc, 56.0, 26.0, 31, dark)
+
+    # ---- Relief over the original inner pylon walls (the long side-wall segments the game stands in
+    # front of our continuous wall): plinth, framed inlay panels, divided by small pilasters, top cornice.
+    ov_bands = {1: ((-8939.0, -7837.0), (-12254.0, -10620.0), (-15105.0, -14036.0)),
+                -1: ((-8951.0, -7847.0), (-12265.0, -10631.0), (-15111.0, -14047.0))}
+    for sx, ox, kov in ((1, -5809.0, 0.10175), (-1, -4125.0, -0.10175)):
+        onn = math.hypot(1.0, kov)
+        onx, ony = sx / onn, -abs(kov) / onn
+
+        def op(y, z, off=0.0):
+            return np.array([ox + kov * (y - 1375.0) + onx * off, y + ony * off, z])
+
+        def oquad(y0_, y1_, z0_, z1_, off, colour):
+            quad([op(y0_, z0_, off), op(y0_, z1_, off), op(y1_, z1_, off), op(y1_, z0_, off)], colour, (sx, 0, 0))
+
+        def oslab(y0_, y1_, z0_, z1_, off0, off1, colour, edges=True, shade=0.82):
+            oquad(y0_, y1_, z0_, z1_, off1, colour)
+            if not edges or off1 - off0 <= 0.2:
+                return
+            c = (np.asarray(colour, np.float32) * shade).astype(np.float32)
+            quad([op(y0_, z0_, off0), op(y0_, z1_, off0), op(y0_, z1_, off1), op(y0_, z0_, off1)], c, (0, -1, 0))
+            quad([op(y1_, z0_, off0), op(y1_, z1_, off0), op(y1_, z1_, off1), op(y1_, z0_, off1)], c, (0, 1, 0))
+            quad([op(y0_, z0_, off0), op(y1_, z0_, off0), op(y1_, z0_, off1), op(y0_, z0_, off1)], c, (0, 0, -1))
+            quad([op(y0_, z1_, off0), op(y1_, z1_, off0), op(y1_, z1_, off1), op(y0_, z1_, off1)], c, (0, 0, 1))
+
+        def odiamond(yc, zc, hh, hw_, off, colour):
+            M.quad("d_stone", [op(yc, zc - hw_, off), op(yc + hh, zc, off), op(yc, zc + hw_, off), op(yc - hh, zc, off)],
+                   colour, (sx, 0, 0))
+
+        for zlo, zhi in ov_bands[sx]:
+            oslab(1458.0, 1522.0, zlo, zhi, 0, 18, pale)
+            oslab(1480.0, 1506.0, zlo, zhi, 18, 22, band)
+            W = zhi - zlo
+            margin, div = 62.0, 62.0
+            npan = max(2, int(round(W / 520.0)))
+            pw = (W - 2 * margin - (npan - 1) * div) / npan
+            for i in range(npan):
+                pa = zlo + margin + i * (pw + div)
+                pb = pa + pw
+                fy0, fy1, fb = 1540.0, 1940.0, 40.0
+                iy0, iy1 = fy0 + fb, fy1 - fb
+                oslab(iy0, iy1, pa + fb, pb - fb, 0, 2, panel_slab, edges=False)
+                oslab(iy1, fy1, pa, pb, 0, 14, pale)
+                oslab(fy0, iy0, pa, pb, 0, 14, pale)
+                oslab(iy0, iy1, pa, pa + fb, 0, 14, pale)
+                oslab(iy0, iy1, pb - fb, pb, 0, 14, pale)
+                zc = 0.5 * (pa + pb)
+                hw = min(165.0, 0.30 * (pw - 2 * fb))
+                y_b, y_t = 1862.0, 1622.0
+                tr = [op(y_b, zc - hw, 13), op(y_b, zc + hw, 13), op(y_t, zc, 13)]
+                tri(tr[0], tr[1], tr[2], band, (sx, 0, 0))
+                cy, cz = (2 * y_b + y_t) / 3.0, zc
+                k = 0.72
+                tr = [op(cy + k * (y - cy), cz + k * (z - cz), 17) for y, z in ((y_b, zc - hw), (y_b, zc + hw), (y_t, zc))]
+                tri(tr[0], tr[1], tr[2], dark, (sx, 0, 0))
+                if i < npan - 1:
+                    za, zb_ = pb, pb + div
+                    oslab(1528.0, 1954.0, za, zb_, 0, 26, M.tone(stone, 0.03))
+                    zdc = 0.5 * (za + zb_)
+                    oslab(1630.0, 1850.0, zdc - 15.0, zdc + 15.0, 26, 30, band, edges=False)
+                    odiamond(1740.0, zdc, 42.0, 25.0, 31, dark)
+            oslab(1950.0, 2002.0, zlo, zhi, 0, 22, pale)
+            oslab(1966.0, 1988.0, zlo, zhi, 22, 26, band_field)
+
+    # ---- Upper walls: framed panel bays, friezes, sloped cornice, pilasters
+    panel_fill = srgb("#b4a6d1")
+    for side, xw, sx in ((0, xwL, 1), (1, xwR, -1)):
+        nx = sx
+        def wp(off, y, z):
+            return np.array([xw + nx * off, y, z])
+
+        def wquad(pts_yz, off, colour):
+            quad([wp(off, y, z) for y, z in pts_yz], colour, (nx, 0, 0))
+
+        def wtri(pts_yz, off, colour):
+            p = [wp(off, y, z) for y, z in pts_yz]
+            tri(p[0], p[1], p[2], colour, (nx, 0, 0))
+
+        def wdiamond(yc, zc, hh, hw_, off, colour):
+            wquad([(yc, zc - hw_), (yc + hh, zc), (yc, zc + hw_), (yc - hh, zc)], off, colour)
+
+        # base molding sitting over the old lower wall's top edge
+        pslab(xw, sx, 0, 30, zb, zf, 1952, 2002, pale)
+        pslab(xw, sx, 30, 35, zb, zf, 1974, 2000, band)
+
+        z0f, z1f = -8280.0, -14970.0  # z0f > z1f
+        # framed panel bays between the pilasters, each with a stepped purple triangle
+        zbounds = [z0f] + beam_z + [z1f]
+        for za, zb_ in zip(zbounds, zbounds[1:]):
+            pz0, pz1 = zb_ + 112.0, za - 112.0
+            if pz1 - pz0 < 180:
+                continue
+            zc = 0.5 * (pz0 + pz1)
+            wdt = pz1 - pz0
+            pslab(xw, sx, 0, 7, pz0, pz1, 2034, 2566, panel_fill)
+            for ya, yb in ((2000, 2034), (2566, 2600)):
+                pslab(xw, sx, 0, 14, pz0, pz1, ya, yb, pale)
+            for zz0, zz1 in ((pz0, pz0 + 34), (pz1 - 34, pz1)):
+                pslab(xw, sx, 0, 14, zz0, zz1, 2034, 2566, pale)
+            hw = min(175.0, 0.30 * wdt)
+            out = [(2528.0, zc - hw), (2528.0, zc + hw), (2088.0, zc)]
+            wtri(out, 13, band)
+            cy = (2528.0 * 2 + 2088.0) / 3.0
+            k = 0.76
+            inn = [(cy + k * (y - cy), zc + k * (z - zc)) for y, z in out]
+            wtri(inn, 17, dark)
+
+        # middle purple frieze with repeating dark stepped frets
+        pslab(xw, sx, 0, 16, z1f, z0f, 2620, 2870, band_field)
+        for ya, yb in ((2620, 2652), (2838, 2870)):
+            pslab(xw, sx, 0, 24, z1f, z0f, ya, yb, pale)
+        n = max(4, int(round(abs(z1f - z0f) / 285.0)))
+        for i in range(n):
+            zc = z0f + (z1f - z0f) * (i + 0.5) / n
+            for k in range(3):
+                yt = 2818.0 - k * 48.0
+                yb = yt - 48.0
+                hw = 96.0 * (3 - k) / 3
+                pslab(xw, sx, 16, 22, zc - hw, zc + hw, yb, yt, dark, edges=False)
+
+        # upper pale course with a row of stepped diamonds
+        pslab(xw, sx, 0, 8, z1f, z0f, 2890, 3270, stone)
+        for ya, yb in ((2890, 2922), (3238, 3270)):
+            pslab(xw, sx, 0, 22, z1f, z0f, ya, yb, pale)
+        nd = max(4, int(round(abs(z1f - z0f) / 345.0)))
+        for i in range(nd):
+            zc = z0f + (z1f - z0f) * (i + 0.5) / nd
+            yc = 3095.0
+            wdiamond(yc, zc, 112.0, 96.0, 16, band)
+            wdiamond(yc, zc, 88.0, 74.0, 20, dark)
+            wdiamond(yc, zc, 26.0, 22.0, 24, pale)
+
+        # sloped cornice along the ceiling line
+        sf = 1.0 - abs(xw - cx) / hx
+        zb1 = zf - sf * 1000.0
+        zb2 = zb + sf * 1000.0
+
+        def wtop(z):
+            return under_y(xw, z) + 10.0
+
+        for za_, zb_ in ((zf, zb1), (zb1, zb2), (zb2, zb)):
+            t0, t1 = wtop(za_), wtop(zb_)
+
+            def P(off, y, z):
+                return np.array([xw + nx * off, y, z])
+
+            def cband(off0, off1, up, down, colour, edges=True):
+                pts = [P(off1, t0 - up, za_), P(off1, t1 - up, zb_),
+                       P(off1, t1 - down, zb_), P(off1, t0 - down, za_)]
+                quad(pts, colour, (nx, 0, 0))
+                if edges and off1 > off0 + 0.2:
+                    cc = (np.asarray(colour, np.float32) * 0.82).astype(np.float32)
+                    quad([P(off0, t0 - down, za_), P(off0, t1 - down, zb_),
+                          P(off1, t1 - down, zb_), P(off1, t0 - down, za_)], cc, (0, -1, 0))
+                    quad([P(off0, t0 - down, za_), P(off0, t0 - up, za_),
+                          P(off1, t0 - up, za_), P(off1, t0 - down, za_)], cc, (0, 0, -1))
+                    quad([P(off0, t1 - down, zb_), P(off0, t1 - up, zb_),
+                          P(off1, t1 - up, zb_), P(off1, t1 - down, zb_)], cc, (0, 0, 1))
+
+            h = 155.0
+            cband(0, 72, 0, h, stone)
+            cband(72, 82, 0, 28, pale, edges=False)
+            cband(72, 78, 72, 122, band, edges=False)
+            cband(72, 80, 128, h, pale, edges=False)
+
+        # pilasters down to the base, with capital blocks at the beam lines
+        for zc in beam_z:
+            if sx > 0:
+                lo, hi = xw - 10, xw + 58
+                lo_b, hi_b = xw - 10, xw + 76
+                lo_c, hi_c = xw - 10, xw + 94
+            else:
+                lo, hi = xw - 58, xw + 10
+                lo_b, hi_b = xw - 76, xw + 10
+                lo_c, hi_c = xw - 94, xw + 10
+            M.box("d_stone", (lo, 2030, zc - 72), (hi, 3460, zc + 72), M.tone(stone, 0.04), bevel=12)
+            M.box("d_stone", (lo_b, 1968, zc - 100), (hi_b, 2105, zc + 100), pale, bevel=12)
+            M.box("d_stone", (lo_c, 3310, zc - 112), (hi_c, 3448, zc + 112), pale, bevel=14)
+            pslab(xw, sx, 58, 65, zc - 25, zc + 25, 2900, 3240, band, edges=False)
+            wdiamond(3070.0, zc, 62.0, 35.0, 68, dark)
+
+    # ---- Exterior side walls: two registers of framed panels, frieze, pilasters, top molding
+    for side, xout, nx in ((0, xoL, -1), (1, xoR, 1)):
+        def ep(off, y, z):
+            return np.array([xout + nx * off, y, z])
+
+        def equad(y0_, y1_, z0_, z1_, off, colour):
+            quad([ep(off, y0_, z0_), ep(off, y0_, z1_), ep(off, y1_, z1_), ep(off, y1_, z0_)], colour, (nx, 0, 0))
+
+        def eslab(y0_, y1_, z0_, z1_, off0, off1, colour, edges=True, shade=0.82):
+            equad(y0_, y1_, z0_, z1_, off1, colour)
+            if not edges or off1 - off0 <= 0.2:
+                return
+            c = (np.asarray(colour, np.float32) * shade).astype(np.float32)
+            quad([ep(off0, y0_, z0_), ep(off0, y0_, z1_), ep(off1, y0_, z1_), ep(off1, y0_, z0_)], c, (0, -1, 0))
+            quad([ep(off0, y1_, z0_), ep(off0, y1_, z1_), ep(off1, y1_, z1_), ep(off1, y1_, z0_)], c, (0, 1, 0))
+            quad([ep(off0, y0_, z0_), ep(off0, y1_, z0_), ep(off1, y1_, z0_), ep(off1, y0_, z0_)], c, (0, 0, -1))
+            quad([ep(off0, y0_, z1_), ep(off0, y1_, z1_), ep(off1, y1_, z1_), ep(off1, y0_, z1_)], c, (0, 0, 1))
+
+        def ediamond(yc, zc, hh, hw_, off, colour):
+            M.quad("d_stone", [ep(off, yc, zc - hw_), ep(off, yc + hh, zc), ep(off, yc, zc + hw_), ep(off, yc - hh, zc)],
+                   colour, (nx, 0, 0))
+
+        # base plinth with purple inlay
+        eslab(780.0, 930.0, zb, zf, 0, 26, pale)
+        eslab(828.0, 862.0, zb, zf, 26, 32, band)
+        # register 1: framed panels with downward triangles and corner diamonds
+        for za, zb_ in zip(lz, lz[1:]):
+            pz0, pz1 = zb_ + 118.0, za - 118.0
+            if pz1 - pz0 < 160.0:
+                continue
+            fy0, fy1, fb = 948.0, 1658.0, 46.0
+            iy0, iy1 = fy0 + fb, fy1 - fb
+            eslab(iy0, iy1, pz0 + fb, pz1 - fb, 0, 2, panel_slab, edges=False)
+            eslab(iy1, fy1, pz0, pz1, 0, 15, pale)
+            eslab(fy0, iy0, pz0, pz1, 0, 15, pale)
+            eslab(iy0, iy1, pz0, pz0 + fb, 0, 15, pale)
+            eslab(iy0, iy1, pz1 - fb, pz1, 0, 15, pale)
+            zc = 0.5 * (pz0 + pz1)
+            w_in = (pz1 - fb) - (pz0 + fb)
+            hw = min(215.0, 0.31 * w_in)
+            y_b, y_t = 1532.0, 1044.0
+            tr = [ep(13, y_b, zc - hw), ep(13, y_b, zc + hw), ep(13, y_t, zc)]
+            tri(tr[0], tr[1], tr[2], band, (nx, 0, 0))
+            cy, cz = (2 * y_b + y_t) / 3.0, zc
+            k = 0.72
+            tr = [ep(17, cy + k * (y - cy), cz + k * (z - cz)) for y, z in ((y_b, zc - hw), (y_b, zc + hw), (y_t, zc))]
+            tri(tr[0], tr[1], tr[2], dark, (nx, 0, 0))
+            if w_in > 520.0:
+                for zd in (pz0 + 120.0, pz1 - 120.0):
+                    ediamond(1552.0, zd, 52.0, 44.0, 13, band)
+                    ediamond(1552.0, zd, 34.0, 28.0, 17, dark)
+        # middle frieze with stepped frets
+        equad(1658.0, 1890.0, zb, zf, 12, band_field)
+        eslab(1658.0, 1684.0, zb, zf, 0, 22, pale)
+        eslab(1864.0, 1890.0, zb, zf, 0, 22, pale)
+        nf = max(4, int(round(abs(-15120.0 + 8040.0) / 245.0)))
+        for i in range(nf):
+            zc = -8040.0 + (-15120.0 + 8040.0) * (i + 0.5) / nf
+            for k in range(3):
+                yt = 1852.0 - k * 46.0
+                yb = yt - 46.0
+                hw = 98.0 * (3 - k) / 3.0
+                eslab(yb, yt, zc - hw, zc + hw, 12, 18, dark, edges=False)
+        # cornice
+        eslab(1890.0, 1950.0, zb, zf, 0, 28, pale)
+        eslab(1908.0, 1928.0, zb, zf, 28, 32, band_field)
+        # register 2: framed panels with nested diamonds
+        for za, zb_ in zip(lz, lz[1:]):
+            pz0, pz1 = zb_ + 118.0, za - 118.0
+            if pz1 - pz0 < 160.0:
+                continue
+            fy0, fy1, fb = 1966.0, 2610.0, 48.0
+            iy0, iy1 = fy0 + fb, fy1 - fb
+            eslab(iy0, iy1, pz0 + fb, pz1 - fb, 0, 2, panel_slab, edges=False)
+            eslab(iy1, fy1, pz0, pz1, 0, 15, pale)
+            eslab(fy0, iy0, pz0, pz1, 0, 15, pale)
+            eslab(iy0, iy1, pz0, pz0 + fb, 0, 15, pale)
+            eslab(iy0, iy1, pz1 - fb, pz1, 0, 15, pale)
+            zc = 0.5 * (pz0 + pz1)
+            w_in = (pz1 - fb) - (pz0 + fb)
+            yc = 0.5 * (iy0 + iy1)
+            hh = min(215.0, 0.42 * (iy1 - iy0))
+            hw = min(180.0, 0.40 * w_in)
+            ediamond(yc, zc, hh, hw, 13, band)
+            ediamond(yc, zc, hh * 0.72, hw * 0.72, 17, dark)
+            ediamond(yc, zc, hh * 0.20, hw * 0.20, 21, pale)
+        # exterior pilasters
+        for zc in lz:
+            eslab(820.0, 1815.0, zc - 64.0, zc + 64.0, 0, 30, M.tone(stone, 0.03))
+            eslab(780.0, 852.0, zc - 84.0, zc + 84.0, 0, 38, pale)
+            eslab(1795.0, 1868.0, zc - 86.0, zc + 86.0, 0, 36, pale)
+            eslab(1868.0, 1912.0, zc - 68.0, zc + 68.0, 0, 32, M.tone(pale, 0.02))
+            eslab(1938.0, 2640.0, zc - 64.0, zc + 64.0, 0, 30, M.tone(stone, 0.03))
+            eslab(2580.0, 2640.0, zc - 80.0, zc + 80.0, 0, 36, pale)
+            eslab(1230.0, 1620.0, zc - 17.0, zc + 17.0, 30, 35, band, edges=False)
+            ediamond(1425.0, zc, 58.0, 36.0, 36, dark)
+            eslab(2140.0, 2420.0, zc - 16.0, zc + 16.0, 30, 34, band, edges=False)
+            ediamond(2280.0, zc, 54.0, 32.0, 36, dark)
+
+        z0e, z1e = -8240.0, -15060.0
+        pslab(xout, nx, 0, 30, z1e, z0e, 2990, 3090, pale)
+        pslab(xout, nx, 0, 18, z1e, z0e, 2660, 2990, band_field)
+        pslab(xout, nx, 0, 26, z1e, z0e, 2630, 2662, pale)
+        pslab(xout, nx, 0, 26, z1e, z0e, 2988, 3018, pale)
+        n = max(4, int(round(abs(z1e - z0e) / 330.0)))
+        for i in range(n):
+            zc = z0e + (z1e - z0e) * (i + 0.5) / n
+            for k in range(3):
+                yt = 2940.0 - k * 62.0
+                yb = yt - 62.0
+                hw = 128.0 * (3 - k) / 3
+                pslab(xout, nx, 18, 24, zc - hw, zc + hw, yb, yt, dark, edges=False)
+
+    # ---- End panels closing the hips
+    for zc, inward in ((-8120.0, -1), (-14980.0, 1)):
+        z0, z1 = zc - 40.0, zc + 40.0
+        xL, xR = xoL, xoR
+        xs = np.linspace(xL, xR, 19)
+        ytop = [pt(x, zc, True, 56)[1] for x in xs]
+        zf_in = z0 if inward < 0 else z1
+        for a, b, ya, yb in zip(xs[:-1], xs[1:], ytop[:-1], ytop[1:]):
+            p = [np.array([a, 2500.0, zf_in]), np.array([b, 2500.0, zf_in]), np.array([b, yb, zf_in]), np.array([a, ya, zf_in])]
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(np.array([0.0, 0.0, float(inward)]), (6, 1)), np.tile(stone, (6, 1)))
+        zf_out = z1 if inward < 0 else z0
+        out_n = np.array([0.0, 0.0, -float(inward)])
+        for a, b, ya, yb in zip(xs[:-1], xs[1:], ytop[:-1], ytop[1:]):
+            p = [np.array([a, 2500.0, zf_out]), np.array([b, 2500.0, zf_out]), np.array([b, yb, zf_out]), np.array([a, ya, zf_out])]
+            M.tris("d_stone", [p[0], p[1], p[2], p[0], p[2], p[3]], np.tile(out_n, (6, 1)), np.tile(pale, (6, 1)))
+        # frieze and plinth on the outer face so it reads from outside too
+        oz = -float(inward)
+        x0o, x1o = -6160.0, -3800.0
+        zslab(zf_out, oz, 0, 20, x0o, x1o, 2500, 2540, pale)
+        zslab(zf_out, oz, 0, 14, x0o, x1o, 2740, 2940, band_field)
+        for ya, yb in ((2712, 2740), (2940, 2968)):
+            zslab(zf_out, oz, 0, 22, x0o, x1o, ya, yb, pale)
+        no = max(4, int(round((x1o - x0o) / 300.0)))
+        for i in range(no):
+            xc = x0o + (x1o - x0o) * (i + 0.5) / no
+            for k in range(3):
+                yt = 2912.0 - k * 48.0
+                yb = yt - 48.0
+                hw = 96.0 * (3 - k) / 3.0
+                zslab(zf_out, oz, 14, 20, xc - hw, xc + hw, yb, yt, dark, edges=False)
+        zslab(zf_out, oz, 0, 12, x0o, x1o, 2968, 3050, stone)
+        for xk in (x0o + 24.0, x0o + 150.0, x1o - 150.0, x1o - 24.0):
+            zslab(zf_out, oz, 12, 20, xk - 14, xk + 14, 2984, 3034, band, edges=False)
+        # decoration on the face toward the hall
+        x0e, x1e = -6200.0, -3760.0
+        zslab(zf_in, inward, 0, 14, x0e, x1e, 2830, 3040, band_field)
+        for ya, yb in ((2808, 2836), (3040, 3068)):
+            zslab(zf_in, inward, 0, 22, x0e, x1e, ya, yb, pale)
+        ne = max(4, int(round((x1e - x0e) / 300.0)))
+        for i in range(ne):
+            xc = x0e + (x1e - x0e) * (i + 0.5) / ne
+            for k in range(3):
+                yt = 3012.0 - k * 44.0
+                yb = yt - 44.0
+                hw = 90.0 * (3 - k) / 3
+                zslab(zf_in, inward, 14, 20, xc - hw, xc + hw, yb, yt, dark, edges=False)
+
+    # ---- Underside ceiling: purple border frieze along walls, framed triangles in the bays
+    for side, xw, s in ((0, xwL, 1), (1, xwR, -1)):
+        def xd(d):
+            return xw + s * d
+        for d0, d1, off, col in ((0, 36, 10, pale), (36, 154, 8, band_field), (154, 190, 10, pale)):
+            ceil_quad(xd(d0), xd(d1), zrb, zrf, off, col)
+        # small dark frets in the border band
+        z_start, z_end = zrf - 115.0, zrb + 115.0
+        nf = max(4, int(round(abs(z_end - z_start) / 275.0)))
+        for i in range(nf):
+            zc = z_start + (z_end - z_start) * (i + 0.5) / nf
+            for k in range(2):
+                da = 48.0 + (140.0 - 48.0) * k / 2
+                db = 48.0 + (140.0 - 48.0) * (k + 1) / 2
+                hz = 66.0 * (2 - k) / 2
+                ceil_quad(xd(da), xd(db), zc - hz, zc + hz, 14, dark)
+        # framed inlaid triangles between the beams
+        for i in range(len(beam_z) - 1):
+            zc = 0.5 * (beam_z[i] + beam_z[i + 1])
+            d_base, d_tip, hz = 245.0, 700.0, 195.0
+            outer = [(xd(d_base), zc - hz), (xd(d_base), zc + hz), (xd(d_tip), zc)]
+            ceil_tri(outer, 14, band)
+            cen_d = (2 * d_base + d_tip) / 3.0
+            k = 0.70
+            inner = [(xd(cen_d + k * (d - cen_d)), zc + k * (z - zc)) for d, z in ((d_base, zc - hz), (d_base, zc + hz), (d_tip, zc))]
+            ceil_tri(inner, 18, dark)
+
+    # end hip ceiling triangles (over the old portals)
+    for name in ("front", "back"):
+        for uc in (0.30, 0.50, 0.70):
+            vlo, vhi, hw = 0.36, 0.58, 0.055
+            outer = [(uc - hw, vlo), (uc + hw, vlo), (uc, vhi)]
+            face_tri(name, outer, 12, band, below=True)
+            cu = uc - 0.015
+            cv = (vlo * 2 + vhi) / 3.0
+            k = 0.70
+            inner = [(cu + k * (u - cu), cv + k * (v - cv)) for u, v in outer]
+            face_tri(name, inner, 16, dark, below=True)
+
+    # ---- Transverse ceiling beams with corbels under each wall end
+    for zc in beam_z:
+        for side, xw, sx in ((0, xwL, 1), (1, xwR, -1)):
+            nd = np.array([slope if side == 0 else -slope, -1.0, 0.0]) / nslope
+            y_w = under_y(xw, zc)
+            y_r = under_y(cx, zc)
+            p0 = np.array([xw, y_w, zc])
+            p1 = np.array([cx, y_r, zc])
+            M.beam("d_stone", p0 + nd * 26, p1 + nd * 26, (132, 104), M.tone(pale, 0.03), bevel=16)
+            M.beam("d_stone", p0 + nd * 88, p1 + nd * 88, (62, 28), band, bevel=8)
+            # corbel under the beam end
+            for proj, y0, y1, zh, col in ((235, -70, 30, 88, pale), (165, -155, -65, 80, stone), (100, -235, -155, 72, pale)):
+                if sx > 0:
+                    lo, hi = xw - 10, xw + proj
+                else:
+                    lo, hi = xw - proj, xw + 10
+                M.box("d_stone", (lo, y_w + y0, zc - zh), (hi, y_w + y1, zc + zh), col, bevel=12)
+
+    # ---- Longitudinal ceiling ridge beam
+    M.beam("d_stone", (cx, y_ru - 30, zrf), (cx, y_ru - 30, zrb), (180, 110), M.tone(pale, 0.03), bevel=20)
+    M.beam("d_stone", (cx, y_ru - 90, zrf), (cx, y_ru - 90, zrb), (80, 32), band, bevel=8)
+
+    return M.done()
+
 def ice_gate(cfg):
     """The ice palace's tunnel mouth as a built arch: jambs and a ring of cut ice blocks with a keystone, a snow cap and
     icicles, standing where the game painted block lines round the hole. The opening is nowhere narrower than the game's;
@@ -1221,7 +2171,7 @@ def painted_courses(faces, columns, rows, rise, wall=False):
 
 
 BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle, "temple": temple, "ice_gate": ice_gate, "lagoon_castle": lagoon_castle,
-            "station": station}
+            "station": station, "safari_temple_roof": safari_temple_roof}
 
 
 def build(cfg):

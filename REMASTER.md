@@ -11,6 +11,19 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
 
 ## Where it stands
 
+- Zooney Tunes entrance roof and carved walls (2026-12-19). Safari and Safari race: a hipped lavender stone roof with
+  lapped pale courses, purple stepped frieze, crenellated ridge crest and moss closes the open starting hall above the
+  three arches. The interior is modelled throughout: coffered ceiling with beams and corbels, upper walls with framed
+  triangle bays, purple fret friezes, diamond courses and pilasters, relief over the game's inner pylon walls, and a
+  full-length low dado of alternating stepped-triangle plaques and stone-framed leaf niches with modelled green leaves
+  that replaces the flat painted low walls seen at game start. Outer side walls carry two registers of framed
+  triangles/diamonds, friezes and pilasters, and the hip ends carry exterior friezes. Built by
+  `buildings.safari_temple_roof` in `tools/look/buildings.py`, configured for both levels. Data:
+  `extracted/look/safari-roof/runtime/scene05` and `scene29`. Checked in gameplay from the default start view, inside
+  toward the EXIT and back toward the gate, low-wall close-ups, looking up, exterior and above; F11 to HD and Original
+  and back, F5/F9, scene 29 load and a look reload had no crash or assert. Report:
+  `extracted/look/reports/safari-roof/` (`v6/` final screenshots, `notes.md`).
+
 - F11 coverage (2026-12-13). The Tasmania intro (34) and Zoo new-game story (35) have their own
   lighting, shadows, surface detail and glow. Materials stay in each moving set's coordinates.
   Tasmania uses seven space panels. Three use Planet X artwork under the intro's texture names.
