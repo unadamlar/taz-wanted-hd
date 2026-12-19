@@ -27,6 +27,7 @@
 #define COLLISION_CACHE ((void *)0x7054e8)
 #define ARM_MARGIN 70.f         // kept between the camera and a wall (near plane is 50)
 #define ARM_MIN 180.f           // closest the camera is placed to Taz
+#define FLIGHT_ARM 700.f        // flight camera distance, so Taz's body fits in frame
 #define KEY_TABLE ((const DWORD *)0x658770) // key code -> DIK
 #define MOUSE_DX (*(const LONG *)0x751548)
 #define MOUSE_DY (*(const LONG *)0x75154c)
@@ -562,46 +563,95 @@ static void pull_in(float *c, float full)
 // mouse, so the eye is tilted by the same step, as it is turned.
 static BYTE *prev_cam;
 static float prev_point[3];
+static int prev_snap;
+static float blend_eye[3], blend_look[3], snap_eye[3];
+static DWORD blend_start; // 0: not blending
+static int have_snap_eye;
 
 static void __cdecl camera_update(BYTE *cam)
 {
     if (!settings.exe_known) {
+        prev_cam = NULL;
+        blend_start = 0;
+        have_snap_eye = 0;
         CAMERA_UPDATE(cam);
         return;
     }
     // The gameplay camera adjustments push the save-slot view inside the booths.
     if (SCENE == 1) {
         prev_cam = NULL;
+        blend_start = 0;
+        have_snap_eye = 0;
         CAMERA_UPDATE(cam);
         return;
     }
     // Taz's states: 0x1c in a projectile, 0x04 getting up, 0x15 flying; fast motion also covers
     // other launches and long drops. Our follow hold and wall close-in fought the fast arc and spun
     // the view, so let the game's trailing camera have its way, snapping eye and look-at to it so
-    // they don't lag hundreds of units behind Taz and lose him.
+    // they don't lag hundreds of units behind Taz and lose him. The snap acts on the previous
+    // frame's Taz point, so lead the look-at by the last frame's step, and ease into the new view
+    // over 0.2 s while it follows Taz so leaving a cannon doesn't cut.
     float *c = (float *)cam;
     BYTE *anim = PLAYER ? *(BYTE **)(PLAYER + 0x1c8) : NULL;
     int state = anim ? *(int *)(anim + 0xb0) : 0;
     float dx = c[12] - prev_point[0], dy = c[13] - prev_point[1], dz = c[14] - prev_point[2];
-    float speed = cam == prev_cam && FPS > 0 ? sqrtf(dx * dx + dy * dy + dz * dz) * FPS : 0;
-    prev_cam = cam, prev_point[0] = c[12], prev_point[1] = c[13], prev_point[2] = c[14];
+    int was_prev = cam == prev_cam;
+    float speed = was_prev && FPS > 0 ? sqrtf(dx * dx + dy * dy + dz * dz) * FPS : 0;
+    int lead = was_prev && prev_snap, was_snap = prev_snap;
+    prev_cam = cam, prev_point[0] = c[12], prev_point[1] = c[13], prev_point[2] = c[14], prev_snap = 0;
     if (state == 0x1c || state == 0x04) {
         arm = 0;
         rise = 0;
+        blend_start = 0;
+        have_snap_eye = 0;
         CAMERA_UPDATE(cam);
         return;
     }
     if (!*(void **)(cam + 0xac) && (state == 0x15 || speed > 2500)) {
-        float eye_rate = c[0x1a], look_rate = c[0x1b];
+        float step[3] = { lead ? dx : 0, lead ? dy : 0, lead ? dz : 0 };
+        float point[3] = { c[12] + step[0], c[13] + step[1], c[14] + step[2] };
+        if (was_prev && !was_snap) {
+            for (int k = 0; k < 3; k++) blend_eye[k] = c[k] - point[k], blend_look[k] = c[4 + k] - point[k];
+            if (!(blend_start = GetTickCount())) blend_start = 1;
+            have_snap_eye = 0;
+        } else if (!was_prev) {
+            blend_start = 0;
+            have_snap_eye = 0;
+        }
+        if (have_snap_eye)
+            for (int k = 0; k < 3; k++) c[k] = snap_eye[k]; // keep the game's camera on its own trajectory while we blend the view
+        float eye_rate = c[0x1a], look_rate = c[0x1b], dist = c[0x18];
+        if (dist > 0 && dist < FLIGHT_ARM) c[0x18] = FLIGHT_ARM;
         c[0x1a] = 1; // the game's snap mode: eye at its destination, look-at at Taz
         CAMERA_UPDATE(cam);
+        c[0x18] = dist;
         c[0x1a] = eye_rate;
         c[0x1b] = look_rate;
+        for (int k = 0; k < 3; k++) c[4 + k] += step[k];
+        for (int k = 0; k < 3; k++) snap_eye[k] = c[k];
+        have_snap_eye = 1;
+        if (blend_start) {
+            float s = (GetTickCount() - blend_start) / 200.f;
+            if (s >= 1) {
+                blend_start = 0;
+            } else {
+                s = s * s * (3 - 2 * s);
+                for (int k = 0; k < 3; k++) {
+                    float eye = blend_eye[k] + (c[k] - point[k] - blend_eye[k]) * s;
+                    float look = blend_look[k] + (c[4 + k] - point[k] - blend_look[k]) * s;
+                    c[k] = point[k] + eye;
+                    c[4 + k] = point[k] + look;
+                }
+            }
+        }
         arm = 0;
         rise = 0;
         tilt_step = 0;
+        prev_snap = 1;
         return;
     }
+    blend_start = 0;
+    have_snap_eye = 0;
     float before = heading(c + 8, c + 12), t = (GetTickCount() - mouse_time) / 1000.f;
     DWORD flags = *(DWORD *)(cam + 0x74);
     int hold = mouse_led && settings.wasd && settings.mouse && !(flags & 0x44);
