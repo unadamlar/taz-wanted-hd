@@ -94,6 +94,7 @@ int look_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT start,
 const void *look_immediate(D3DPRIMITIVETYPE type, UINT *count, const void *data, UINT stride);
 int look_frame(IDirect3DDevice8 *dev);
 void look_vb_freed(IDirect3DVertexBuffer8 *vb);
+void look_tex_freed(IDirect3DBaseTexture8 *t);
 void look_after_draw(IDirect3DDevice8 *dev);
 void look_present_ms(double ms);
 const D3DMATRIX *look_camera(D3DTRANSFORMSTATETYPE t, const D3DMATRIX *m, D3DMATRIX *tmp);
@@ -126,7 +127,6 @@ void merge_state_changed(void);
 void merge_stage_state(DWORD stage, DWORD type, DWORD value);
 int merge_is_2d(IDirect3DDevice8 *dev);
 int merge_ready(void);
-int textures_prop_shadow(UINT64 hash);
 int textures_from_cutscene(IDirect3DBaseTexture8 *t);
 void merge_each(IDirect3DDevice8 *dev, void (*batch)(IDirect3DDevice8 *, IDirect3DBaseTexture8 *, UINT, UINT, UINT));
 void merge_vb_created(IDirect3DVertexBuffer8 *vb);

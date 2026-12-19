@@ -25,7 +25,7 @@
 struct tex_entry { IDirect3DTexture8 *tex; UINT64 hash; BYTE *bits; INT pitch; int updates, counted, cutscene; };
 struct rep_entry { UINT64 hash; IDirect3DTexture8 *rep, *own; int users, asked; }; // own: Remaster screen art; users: live game textures with this fingerprint
 // A name can point at part of a bigger image (splash screens are split into tiles).
-struct name_entry { UINT64 hash; char *path; UINT x, y, w, h, full_w, full_h; int casts; };
+struct name_entry { UINT64 hash; char *path; UINT x, y, w, h, full_w, full_h; };
 
 // Work for the decode thread, and its results waiting for upload on the render thread.
 struct job {
@@ -436,26 +436,6 @@ void textures_apply(int load)
     loading = CreateThread(NULL, 0, load_missing, NULL, 0, NULL);
 }
 
-int textures_prop_shadow(UINT64 hash)
-{
-    const struct name_entry *n = name_of(hash);
-    return n && n->casts;
-}
-
-static int prop_shadow(const char *path)
-{
-    const char *part = strrchr(path, '\\');
-    if (!part) return 0;
-    part++;
-    return !strcmp(part, "gramshine.png") || !strcmp(part, "sdoor.png") ||
-           !strcmp(part, "popup_wall.png") || !strcmp(part, "cactus06.png") ||
-           !strncmp(part, "dinghy", 6) || !strncmp(part, "lilo", 4) || !strncmp(part, "road_barrier", 12) ||
-           !strncmp(part, "1000", 4) || !strncmp(part, "checkpoint0", 11) || !strncmp(part, "anvil0", 6) ||
-           !strcmp(part, "cityhydrant.png") || !strncmp(part, "hotcar", 6) || !strcmp(part, "car.png") ||
-           !strncmp(part, "carfront", 8) || !strncmp(part, "carback", 7) || !strcmp(part, "carguard.png") ||
-           strstr(part, "crate") || (strstr(part, "barrel") && !strstr(part, "gun_barrel"));
-}
-
 static void load_names(void)
 {
     FILE *f = fopen(NAMES_FILE, "r");
@@ -480,7 +460,6 @@ static void load_names(void)
         if (names[i].hash) continue; // pixel-identical textures share the first name
         names[i].hash = hash;
         names[i].path = _strdup(path);
-        names[i].casts = prop_shadow(path);
         if (rect && sscanf(rect, "%u %u %u %u %u %u", &names[i].x, &names[i].y, &names[i].w, &names[i].h,
                            &names[i].full_w, &names[i].full_h) != 6)
             names[i].full_w = 0;
@@ -584,6 +563,7 @@ static ULONG WINAPI hook_Release(IDirect3DTexture8 *t)
         if (e) textures_changed++, unuse(e), tex_remove(e); // only the game's own textures have an entry
         LeaveCriticalSection(&lock);
         merge_texture_gone((IDirect3DBaseTexture8 *)t);
+        look_tex_freed((IDirect3DBaseTexture8 *)t);
     }
     return n;
 }

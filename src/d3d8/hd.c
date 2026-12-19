@@ -37,7 +37,7 @@ struct file_glow { UINT64 hash; float strength, lo, hi; UINT mask; };
 struct mat { IDirect3DTexture9 *albedo, *normal; int kind, flags; float tile, tint[3], rough, nstrength, cut; };
 struct bind { UINT64 hash; int mat, mask; float lo, hi; };
 struct sub { UINT mat, first, count; };
-struct proto { UINT base, nv, sub0, nsub, run0, nrun; };
+struct proto { UINT base, nv, sub0, nsub, run0, nrun; float lo[3], hi[3]; };
 struct run { UINT chunk, first, n; };
 struct chunk { float lo[3], hi[3]; };
 struct light { float p[3], r, c[3], cone; };
@@ -68,7 +68,7 @@ static struct { UINT64 hash; float p[3], r; } *swaps; static UINT nswaps;
 static struct solid { UINT64 key, tex; UINT proto; } *solids; static UINT nsolids;
 static UINT64 solid_tex[256]; static UINT nsolid_tex; // sorted
 static int cmp_u64(const void *a, const void *b) { UINT64 x = *(const UINT64 *)a, y = *(const UINT64 *)b; return x < y ? -1 : x > y; }
-static struct { UINT proto; float world[12]; int casts; } solid_done[128]; static UINT ndone, previous_solids; // already drawn this frame
+static struct { UINT proto; float world[12]; int casts; } *solid_done; static UINT ndone, solid_done_cap, previous_solids; // already drawn this frame
 static IDirect3DTexture9 *light_tex;
 static int skin_mat = -1, has_glass;
 static float origin[3]; // where this load's additions are shifted to
@@ -78,7 +78,7 @@ static struct proto *protos; static UINT nprotos;
 static struct sub *subs;
 static struct run *runs;
 static struct chunk *chunks; static UINT nchunks;
-static BYTE *vis;
+static BYTE *vis, *cvis;
 static IDirect3DVertexBuffer9 *vb, *ivb;
 static IDirect3DIndexBuffer9 *ib;
 static IDirect3DCubeTexture9 *sky_tex;
@@ -544,6 +544,16 @@ int hd_load(hd_dev d, int scene)
     UINT tv = 0, ti = 0, ts = 0;
     for (UINT i = 0; i < nprotos; i++) {
         UINT nv = ((const UINT *)q)[0], ni = ((const UINT *)q)[1], ns = ((const UINT *)q)[2];
+        const BYTE *v = q + 12;
+        float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
+        for (UINT k = 0; k < nv; k++) {
+            const float *pos = (const float *)(v + k * 36);
+            for (int a = 0; a < 3; a++) {
+                if (pos[a] < lo[a]) lo[a] = pos[a];
+                if (pos[a] > hi[a]) hi[a] = pos[a];
+            }
+        }
+        memcpy(protos[i].lo, lo, 12), memcpy(protos[i].hi, hi, 12);
         q += 12 + nv * 36 + ni * 4 + ns * 12;
         tv += nv, ti += ni, ts += ns;
     }
@@ -558,7 +568,7 @@ int hd_load(hd_dev d, int scene)
         UINT nv = U(), ni = U(), ns = U();
         memcpy(vp + at_v * 36, p, nv * 36), p += nv * 36;
         memcpy(ip + at_i * 4, p, ni * 4), p += ni * 4;
-        protos[i] = (struct proto){ at_v, nv, at_s, ns, 0, 0 };
+        protos[i].base = at_v, protos[i].nv = nv, protos[i].sub0 = at_s, protos[i].nsub = ns, protos[i].run0 = 0, protos[i].nrun = 0;
         for (UINT k = 0; k < ns; k++, p += 12) {
             const UINT *s = (const UINT *)p;
             subs[at_s++] = (struct sub){ s[0], at_i + s[1], s[2] };
@@ -570,7 +580,7 @@ int hd_load(hd_dev d, int scene)
     // Second walk over chunks: runs grouped by prototype, so neighbouring chunks' instances are contiguous.
     nchunks = U();
     chunks = calloc(nchunks + 1, sizeof *chunks);
-    vis = calloc(nchunks + 1, 1);
+    vis = calloc(nchunks + 1, 1), cvis = calloc(nchunks + 1, 1);
     q = p;
     UINT nruns = 0, ninst = 0;
     for (UINT i = 0; i < nchunks; i++) {
@@ -676,8 +686,9 @@ void hd_unload(void)
     free(lights), free(glows), lights = NULL, glows = NULL, nlights = nglows = 0, light_grid[3] = 0;
     free(swaps), swaps = NULL, nswaps = 0;
     free(solids), solids = NULL, nsolids = nsolid_tex = ndone = previous_solids = 0;
-    free(mats), free(binds), free(hides), free(protos), free(subs), free(runs), free(chunks), free(vis);
-    mats = NULL, binds = NULL, hides = NULL, protos = NULL, subs = NULL, runs = NULL, chunks = NULL, vis = NULL;
+    free(solid_done), solid_done = NULL, solid_done_cap = 0;
+    free(mats), free(binds), free(hides), free(protos), free(subs), free(runs), free(chunks), free(vis), free(cvis);
+    mats = NULL, binds = NULL, hides = NULL, protos = NULL, subs = NULL, runs = NULL, chunks = NULL, vis = cvis = NULL;
     nmats = nbinds = nhides = nshades = nprotos = nchunks = 0;
     memset(wmats, 0, sizeof wmats);
     char_at[0] = 1e30f;
@@ -1126,6 +1137,7 @@ static void bind_material(hd_dev d, const struct mat *m, int pass)
 {
     float c[3][4] = { { m->tile > 0 ? 1 / m->tile : 0, m->nstrength, m->rough, m->kind == CARD || m->kind == GRASS ? m->cut : 0.02f },
                       { m->tint[0], m->tint[1], m->tint[2], 1 }, { 0, 0, 1, m->flags & F_TRIPLANAR ? 1.0f : 0 } };
+    if (pass == PASS_SHADOW && m->kind != CARD && m->kind != GRASS) c[0][3] = -1; // opaque paints: skip alpha cut (DXT1 alpha reads 0 here)
     IDirect3DDevice9_SetPixelShaderConstantF(d, 16, c[0], 3);
     IDirect3DDevice9_SetTexture(d, 0, m->albedo ? (IDirect3DBaseTexture9 *)m->albedo : (IDirect3DBaseTexture9 *)white);
     IDirect3DVertexShader9 *vs = m->kind == GRASS ? v_grass : m->flags & F_WIND ? v_wind : v_inst;
@@ -1599,26 +1611,50 @@ void hd_shadow_end(hd_dev d)
     shadow_built = 1;
 }
 
-void hd_cmap_begin(hd_dev d, const float *centre)
+static int clip_visible(const float lo[3], const float hi[3], const float *world)
+{
+    int out[6] = { 0 };
+    for (int c = 0; c < 8; c++) {
+        float p[3] = { c & 1 ? hi[0] : lo[0], c & 2 ? hi[1] : lo[1], c & 4 ? hi[2] : lo[2] };
+        if (world) {
+            float w[3];
+            for (int a = 0; a < 3; a++) w[a] = world[a * 4] * p[0] + world[a * 4 + 1] * p[1] + world[a * 4 + 2] * p[2] + world[a * 4 + 3];
+            memcpy(p, w, 12);
+        }
+        float q[4];
+        for (int a = 0; a < 4; a++) q[a] = cclip[a][0] * p[0] + cclip[a][1] * p[1] + cclip[a][2] * p[2] + cclip[a][3];
+        out[0] += q[0] < -q[3], out[1] += q[0] > q[3], out[2] += q[1] < -q[3], out[3] += q[1] > q[3];
+        out[4] += q[2] < 0, out[5] += q[2] > q[3];
+    }
+    for (int a = 0; a < 6; a++) if (out[a] == 8) return 0;
+    return 1;
+}
+
+void hd_cmap_begin(hd_dev d, const float *centre, float hw)
 {
     float cl[4][4], snapped[3];
     memcpy(player, centre, 12), player[3] = 1 / 130.0f;
     // Move the map in whole texels along its two axes, so a walking character's shadow edge doesn't shimmer.
-    float f[3] = { -lv.sun[0], -lv.sun[1], -lv.sun[2] }, rt[3] = { -f[1], f[0], 0 }, up[3], texel = 2 * 1400.0f / CMAP;
+    float f[3] = { -lv.sun[0], -lv.sun[1], -lv.sun[2] }, rt[3] = { -f[1], f[0], 0 }, up[3], texel = 2 * hw / CMAP;
     norm3(rt);
     up[0] = f[1] * rt[2] - f[2] * rt[1], up[1] = f[2] * rt[0] - f[0] * rt[2], up[2] = f[0] * rt[1] - f[1] * rt[0];
     float x = dot3(centre, rt), y = dot3(centre, up), dx = floorf(x / texel) * texel - x, dy = floorf(y / texel) * texel - y;
     for (int k = 0; k < 3; k++) snapped[k] = centre[k] + rt[k] * dx + up[k] * dy;
-    light_rows(crows, cl, snapped, 1400, -3000, 3000, 0.001f);
+    float dep = 2.15f * hw, bias = 6.0f / (2 * dep);
+    light_rows(crows, cl, snapped, hw, -dep, dep, bias);
     memcpy(cclip, cl, 64);
     save_state(d);
+    hardware_vp(d);
     shadow_target(d, cmap_color, cmap_depth, CMAP);
     IDirect3DDevice9_SetPixelShader(d, color_shadows ? p_char_depth : NULL);
     for (DWORD s = 0; s < 8; s++) IDirect3DDevice9_SetTexture(d, s, NULL);
     IDirect3DDevice9_SetVertexDeclaration(d, d_char);
     IDirect3DDevice9_SetVertexShader(d, v_char_z);
+    sampler(d, 0, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_WRAP);
     cmap_used = 1;
 }
+
+void hd_cmap_none(void) { cmap_used = 0; }
 
 const float *hd_cmap_clip(void) { return cclip[0]; }
 
@@ -1626,6 +1662,9 @@ void hd_cmap_draw(hd_dev d, struct IDirect3DVertexBuffer9 *v, unsigned stride, i
                   const float *bones, const float *light, int nbones)
 {
     float n[4] = { (float)nbones, 0, 0, 0 };
+    IDirect3DDevice9_SetVertexDeclaration(d, d_char);
+    IDirect3DDevice9_SetVertexShader(d, v_char_z);
+    IDirect3DDevice9_SetPixelShader(d, color_shadows ? p_char_depth : NULL);
     IDirect3DDevice9_SetVertexShaderConstantF(d, 0, bones, 48);
     IDirect3DDevice9_SetVertexShaderConstantF(d, 92, light, 4);
     IDirect3DDevice9_SetVertexShaderConstantF(d, 96, n, 1);
@@ -1633,13 +1672,57 @@ void hd_cmap_draw(hd_dev d, struct IDirect3DVertexBuffer9 *v, unsigned stride, i
     IDirect3DDevice9_DrawPrimitive(d, (D3DPRIMITIVETYPE)type, start, count);
 }
 
-void hd_cmap_prop(hd_dev d, struct IDirect3DVertexBuffer9 *v, int type, unsigned start, unsigned count, const float *world)
+void hd_cmap_prop(hd_dev d, struct IDirect3DVertexBuffer9 *v, int type, unsigned start, unsigned count, const float *world,
+                  struct IDirect3DBaseTexture9 *tex)
 {
+    float cut[4] = { 0, 0, 0, 0.1f };
     vs_constants(d, cclip, world);
     IDirect3DDevice9_SetVertexDeclaration(d, d_world);
     IDirect3DDevice9_SetVertexShader(d, v_world_z);
+    IDirect3DDevice9_SetPixelShader(d, color_shadows ? p_shadow_depth : p_depth);
+    IDirect3DDevice9_SetPixelShaderConstantF(d, 16, cut, 1);
+    IDirect3DDevice9_SetTexture(d, 0, tex ? tex : (IDirect3DBaseTexture9 *)white);
     IDirect3DDevice9_SetStreamSource(d, 0, v, 0, 36);
     IDirect3DDevice9_DrawPrimitive(d, (D3DPRIMITIVETYPE)type, start, count);
+}
+
+void hd_cmap_near(hd_dev d)
+{
+    if (!ivb || !vb || !ib || !nchunks) return;
+    for (UINT i = 0; i < nchunks; i++) cvis[i] = (BYTE)clip_visible(chunks[i].lo, chunks[i].hi, NULL);
+    vs_constants(d, cclip, NULL);
+    IDirect3DDevice9_SetVertexDeclaration(d, d_inst);
+    IDirect3DDevice9_SetStreamSource(d, 0, vb, 0, 36);
+    IDirect3DDevice9_SetIndices(d, ib);
+    IDirect3DDevice9_SetStreamSourceFreq(d, 1, D3DSTREAMSOURCE_INSTANCEDATA | 1);
+    sampler(d, 0, D3DTEXF_ANISOTROPIC, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+    for (UINT i = 0; i < nprotos; i++) {
+        const struct proto *q = &protos[i];
+        if (!q->nrun) continue;
+        for (UINT s = q->sub0; s < q->sub0 + q->nsub; s++) {
+            const struct sub *e = &subs[s];
+            if (e->mat >= nmats || !e->count) continue;
+            const struct mat *m = &mats[e->mat];
+            if (m->kind == WATER_KIND || m->kind == GLASS_KIND || m->kind == GRASS) continue;
+            bind_material(d, m, PASS_SHADOW);
+            for (UINT r = q->run0; r < q->run0 + q->nrun; ) {
+                const struct run *a = &runs[r];
+                if (!cvis[a->chunk]) { r++; continue; }
+                UINT n = a->n, e2 = r + 1;
+                for (; e2 < q->run0 + q->nrun; e2++) {
+                    if (!cvis[runs[e2].chunk] || runs[e2].first != a->first + n) break;
+                    n += runs[e2].n;
+                }
+                IDirect3DDevice9_SetStreamSource(d, 1, ivb, a->first * INST_STRIDE, INST_STRIDE);
+                IDirect3DDevice9_SetStreamSourceFreq(d, 0, D3DSTREAMSOURCE_INDEXEDDATA | n);
+                IDirect3DDevice9_DrawIndexedPrimitive(d, D3DPT_TRIANGLELIST, q->base, 0, q->nv, e->first, e->count / 3);
+                r = e2;
+            }
+        }
+    }
+    IDirect3DDevice9_SetStreamSourceFreq(d, 0, 1);
+    IDirect3DDevice9_SetStreamSourceFreq(d, 1, 1);
+    IDirect3DDevice9_SetStreamSource(d, 1, NULL, 0, 0);
 }
 
 void hd_cmap_end(hd_dev d)
@@ -1648,13 +1731,23 @@ void hd_cmap_end(hd_dev d)
     for (UINT i = 0; i < previous_solids; i++) {
         if (!solid_done[i].casts) continue;
         const struct proto *q = &protos[solid_done[i].proto];
+        if (!clip_visible(q->lo, q->hi, solid_done[i].world)) continue;
         vs_constants(d, cclip, solid_done[i].world);
         IDirect3DDevice9_SetVertexDeclaration(d, d_world);
         IDirect3DDevice9_SetVertexShader(d, v_world_z);
         IDirect3DDevice9_SetStreamSource(d, 0, vb, 0, 36);
         IDirect3DDevice9_SetIndices(d, ib);
-        for (UINT s = q->sub0; s < q->sub0 + q->nsub; s++)
-            IDirect3DDevice9_DrawIndexedPrimitive(d, D3DPT_TRIANGLELIST, q->base, 0, q->nv, subs[s].first, subs[s].count / 3);
+        for (UINT s = q->sub0; s < q->sub0 + q->nsub; s++) {
+            const struct sub *e = &subs[s];
+            if (e->mat >= nmats || !e->count) continue;
+            const struct mat *m = &mats[e->mat];
+            if (m->kind == WATER_KIND || m->kind == GLASS_KIND || m->kind == GRASS) continue;
+            float cut[4] = { 0, 0, 0, m->kind == CARD ? m->cut : -1 }; // opaque solids skip alpha cut
+            IDirect3DDevice9_SetPixelShader(d, color_shadows ? p_shadow_depth : p_depth);
+            IDirect3DDevice9_SetPixelShaderConstantF(d, 16, cut, 1);
+            IDirect3DDevice9_SetTexture(d, 0, m->albedo ? (IDirect3DBaseTexture9 *)m->albedo : (IDirect3DBaseTexture9 *)white);
+            IDirect3DDevice9_DrawIndexedPrimitive(d, D3DPT_TRIANGLELIST, q->base, 0, q->nv, e->first, e->count / 3);
+        }
     }
     shadow_done(d);
 }
@@ -1813,11 +1906,15 @@ int hd_solid_claim(int proto, const float *world, int casts)
 {
     for (UINT i = 0; i < ndone; i++)
         if (solid_done[i].proto == (UINT)proto && !memcmp(solid_done[i].world, world, 48)) return 0;
-    if (ndone < 128) {
-        solid_done[ndone].casts = casts;
-        solid_done[ndone].proto = proto;
-        memcpy(solid_done[ndone++].world, world, 48);
+    if (ndone == solid_done_cap) {
+        UINT cap = solid_done_cap ? solid_done_cap * 2 : 256;
+        void *grown = realloc(solid_done, cap * sizeof *solid_done);
+        if (!grown) return 1; // can't remember it, draw it again rather than lose it
+        solid_done = grown, solid_done_cap = cap;
     }
+    solid_done[ndone].casts = casts;
+    solid_done[ndone].proto = proto;
+    memcpy(solid_done[ndone++].world, world, 48);
     return 1;
 }
 

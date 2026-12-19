@@ -389,6 +389,26 @@ Rolling out the look, two tracks at a time. Track state and resume steps: `extra
 - Installed the verified scene 6 binary in `play`. The comparison, previous binary, log and install hashes are in
   `extracted/look/reports/palm-fronds/`. Runtime export is in `extracted/look/palm-fronds/runtime/`.
 
+## Shadows audit (2026-12-19)
+
+- Look additions (kit trees, fences, rebuilt buildings, flowers, pebbles) never cast: shadow passes cut
+  alpha with `tex2D(...).a - cut`, and the look data's DXT1 paints read alpha 0. Opaque materials now skip
+  the cut in shadow passes; cards and grass keep their cut.
+- Placed world draws only cast for a hard-coded filename whitelist; now every opaque placed draw within
+  reach of the near map casts (with its texture alpha cut). Solid replacements also all cast, including
+  destructible trees, gates, cacti, ice-dome firs and Water Park slide pieces. The per-frame solid table
+  grows instead of stopping at 128.
+- The near character map now follows the nearest on-screen character (base 1800, up to 2600 units), picks
+  up nearby look geometry and placed props, scales its depth range with its width, guards sampling to its
+  bounds, and is skipped when no casters were recorded.
+- Static and near shadow sampling compare depths with `step` in both depth-texture and R32F modes (the
+  depth-texture path previously summed depths, making shadows weak and depth-dependent), and taps outside
+  either map count as lit.
+- Verified in zoo hub (fence pickets, pebbles and Taz cast; quickload, pause, F11 and scene round trip),
+  Safari (gate leaves cast large shadows), West hub (sign posts and barrels cast), city and Looney Lagoon
+  loads. No errors in logs. Look code 3.16 ms/frame in zoo hub (other test games running). Review images
+  and notes: `extracted/look/reports/shadows/`.
+
 ## How the pieces fit
 
 1. `taz-hd\world` trigger records the level (`capture.c`).

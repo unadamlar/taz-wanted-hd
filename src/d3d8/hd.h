@@ -49,12 +49,15 @@ void hd_door_shadow(unsigned leaf, int type, unsigned count, unsigned vertices, 
 void hd_shadow_begin(hd_dev d);
 void hd_shadow_end(hd_dev d);
 
-// Characters' sun map, per frame.
-void hd_cmap_begin(hd_dev d, const float *centre);
+// Near-field sun map around the characters and their surroundings, per frame.
+void hd_cmap_begin(hd_dev d, const float *centre, float half_width);
+void hd_cmap_none(void);                // no casters this frame: stop sampling the last map
 const float *hd_cmap_clip(void);        // 4x4 clip rows
 void hd_cmap_draw(hd_dev d, struct IDirect3DVertexBuffer9 *v, unsigned stride, int type, unsigned start, unsigned count,
                   const float *bones, const float *light, int nbones);
-void hd_cmap_prop(hd_dev d, struct IDirect3DVertexBuffer9 *v, int type, unsigned start, unsigned count, const float *world);
+void hd_cmap_prop(hd_dev d, struct IDirect3DVertexBuffer9 *v, int type, unsigned start, unsigned count, const float *world,
+                  struct IDirect3DBaseTexture9 *tex);
+void hd_cmap_near(hd_dev d);            // look geometry instances whose chunks reach the map
 void hd_cmap_end(hd_dev d);
 
 // Game surfaces through our shaders.

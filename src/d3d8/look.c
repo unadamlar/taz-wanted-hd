@@ -19,6 +19,7 @@ enum { RT_TEMP, RT_INPUT, RT_CONST, RT_ADDR, RT_RASTOUT, RT_ATTROUT, RT_TEXCRDOU
 enum { MOV = 1, MAD = 4, DP3 = 8, DP4 = 9 };
 
 struct rec { IDirect3DVertexBuffer8 *vb; DWORD shader; UINT stride, start, count; D3DPRIMITIVETYPE type; float m[96][4]; };
+struct prec { IDirect3DVertexBuffer8 *vb; IDirect3DBaseTexture8 *tex; UINT stride, start, count; D3DPRIMITIVETYPE type; float m[12]; };
 
 static int level, loaded_scene = -1;
 #define PLANET_LOOK 30 // an unused scene number: Planet X's own look data
@@ -26,6 +27,7 @@ static int level, loaded_scene = -1;
 #define FRONTEND 1
 #define ZEPPELIN 20
 static struct rec *recs; static UINT nrecs, cap_recs;     // this frame's character draws, for their sun map
+static struct prec *precs; static UINT nprecs, cap_precs; // this frame's placed world draws, for the near map
 static HRESULT (WINAPI *draw_real)(IDirect3DDevice8 *, D3DPRIMITIVETYPE, UINT, UINT);
 static struct { int frames, want; UINT64 look, tsc; double present_ms; UINT world, game, pieces, merged; LARGE_INTEGER last; } m;
 static UINT stat_world, stat_game;
@@ -91,13 +93,19 @@ void look_install(void *dp)
 // The CPU's cycle counter: under Wine QueryPerformanceCounter is a system call, and two per draw were a fifth of the frame.
 static UINT64 ticks(void) { return __builtin_ia32_rdtsc(); }
 
-static void drop_recs(void) { nrecs = 0; }
+static void drop_recs(void) { nrecs = 0, nprecs = 0; }
 
 // The game frees a buffer by calling Release until none is left, whoever else holds it, so a reference of ours would
 // only be released later into whatever took its address (once the Remaster's own scenery buffer). None is kept.
 void look_vb_freed(IDirect3DVertexBuffer8 *vb)
 {
     for (UINT i = 0; i < nrecs; i++) if (recs[i].vb == vb) recs[i].vb = NULL;
+    for (UINT i = 0; i < nprecs; i++) if (precs[i].vb == vb) precs[i].vb = NULL;
+}
+
+void look_tex_freed(IDirect3DBaseTexture8 *t)
+{
+    for (UINT i = 0; i < nprecs; i++) if (precs[i].tex == t) precs[i].tex = NULL;
 }
 
 // A world draw leaves our shaders bound for the next one: putting the game's back after each cost Direct3D 9 a full
@@ -318,28 +326,43 @@ int look_char_draw(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE type, UINT start, UIN
     return 0;
 }
 
-static void record_caster(IDirect3DDevice8 *dev, DWORD shader, D3DPRIMITIVETYPE type, UINT start, UINT count, const float *world)
+static void record_caster(IDirect3DDevice8 *dev, DWORD shader, D3DPRIMITIVETYPE type, UINT start, UINT count)
 {
     DWORD cull;
     IDirect3DVertexBuffer8 *vb;
     UINT stride;
     IDirect3DDevice8_GetRenderState(dev, D3DRS_CULLMODE, &cull);
-    if ((!world && cull == D3DCULL_CW) || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return;
+    if (cull == D3DCULL_CW || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return;
     IDirect3DVertexBuffer8_Release(vb);
-    if (world && stride != 36) return;
     struct rec *e = add_rec();
     if (!e) return;
     e->vb = vb, e->shader = shader, e->stride = stride, e->start = start, e->count = count, e->type = type;
-    if (world) memcpy(e->m, world, 48);
-    else IDirect3DDevice8_GetVertexShaderConstant(dev, 0, e->m, 96);
+    IDirect3DDevice8_GetVertexShaderConstant(dev, 0, e->m, 96);
 }
 
-// The characters' sun map for the next frame, from the draws recorded in this one.
+static void record_prop(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE type, UINT start, UINT count, const float *world, IDirect3DBaseTexture8 *tex)
+{
+    IDirect3DVertexBuffer8 *vb;
+    UINT stride;
+    if (!tex || FAILED(IDirect3DDevice8_GetStreamSource(dev, 0, &vb, &stride)) || !vb) return;
+    IDirect3DVertexBuffer8_Release(vb);
+    if (stride != 36) return;
+    if (nprecs == cap_precs) {
+        struct prec *grown = realloc(precs, (cap_precs = cap_precs ? cap_precs * 2 : 256) * sizeof *precs);
+        if (!grown) return;
+        precs = grown;
+    }
+    struct prec *e = &precs[nprecs++];
+    e->vb = vb, e->tex = tex, e->stride = stride, e->start = start, e->count = count, e->type = type;
+    memcpy(e->m, world, 48);
+}
+
+// The near-field sun map for the next frame, from the draws recorded in this one.
 static void char_shadows(IDirect3DDevice8 *dev)
 {
-    if (!nrecs) return;
+    if (!nrecs && !nprecs) { hd_cmap_none(); drop_recs(); return; }
     struct IDirect3DDevice9 *d = d3d9_device(dev);
-    float vp[4][4], vc[4][4], inv[4][4], ctr[3] = { 0 }, best = 1e30f, eye[3];
+    float vp[4][4], vc[4][4], inv[4][4], nearest[3] = { 0 }, best = 1e30f, eye[3];
     const float *v = hd_view();
     mul4(vp, (const float (*)[4])&real_view, (const float (*)[4])&real_proj);
     rows_of(vc, vp);
@@ -359,12 +382,44 @@ static void char_shadows(IDirect3DDevice8 *dev)
                 if (moving_set(loaded_scene)) pos[k] += row[0] * e->m[0][3] + row[1] * e->m[1][3] + row[2] * e->m[2][3];
                 dd += powf(pos[k] - eye[k], 2);
             }
-            if (dd < best) best = dd, memcpy(ctr, pos, sizeof ctr);
+            if (dd < best) best = dd, memcpy(nearest, pos, sizeof nearest);
+        }
+        float ctr[3], hw = 1800;
+        if (nrecs) {
+            memcpy(ctr, nearest, sizeof ctr);
+            float reach = 0;
+            for (UINT i = 0; i < nrecs; i++) {
+                struct rec *e = &recs[i];
+                if (!e->shader) continue;
+                float pos[4] = { 0, 0, 0, 1 };
+                for (int k = 0; k < 3; k++) {
+                    pos[k] = e->m[88 + k][3];
+                    if (moving_set(loaded_scene)) pos[k] += e->m[88 + k][0] * e->m[0][3] + e->m[88 + k][1] * e->m[1][3] + e->m[88 + k][2] * e->m[2][3];
+                }
+                float q[4];
+                for (int a = 0; a < 4; a++) q[a] = vc[a][0] * pos[0] + vc[a][1] * pos[1] + vc[a][2] * pos[2] + vc[a][3];
+                if (q[3] <= 0 || fabsf(q[0]) > 1.05f * q[3] || fabsf(q[1]) > 1.05f * q[3] || q[2] < -0.05f * q[3] || q[2] > 1.05f * q[3]) continue;
+                float dd = (pos[0] - ctr[0]) * (pos[0] - ctr[0]) + (pos[1] - ctr[1]) * (pos[1] - ctr[1]) + (pos[2] - ctr[2]) * (pos[2] - ctr[2]);
+                if (dd > reach) reach = dd;
+            }
+            hw = sqrtf(reach) + 900;
+            if (hw < 1800) hw = 1800;
+            if (hw > 2600) hw = 2600;
+        } else {
+            float bp = 1e30f;
+            for (UINT i = 0; i < nprecs; i++) {
+                struct prec *e = &precs[i];
+                if (e->vb && e->tex) {
+                    float dd = (e->m[3] - eye[0]) * (e->m[3] - eye[0]) + (e->m[7] - eye[1]) * (e->m[7] - eye[1]) + (e->m[11] - eye[2]) * (e->m[11] - eye[2]);
+                    if (dd < bp) bp = dd, ctr[0] = e->m[3], ctr[1] = e->m[7], ctr[2] = e->m[11];
+                }
+            }
+            if (bp == 1e30f) memcpy(ctr, nearest, sizeof ctr);
         }
         DWORD old = 0;
         IDirect3DDevice8_GetVertexShader(dev, &old);
         IDirect3DDevice8_BeginScene(dev);
-        hd_cmap_begin(d, ctr);
+        hd_cmap_begin(d, ctr, hw);
         const float (*clip)[4] = (const float (*)[4])hd_cmap_clip();
         for (UINT i = 0; i < nrecs; i++) {
             struct rec *e = &recs[i];
@@ -377,12 +432,17 @@ static void char_shadows(IDirect3DDevice8 *dev)
             for (int c = 0; c < NCHAR; c++) if (chars[c].game == e->shader) bones = chars[c].bones;
             hd_cmap_draw(d, d3d9_vb(e->vb), e->stride, e->type, e->start, e->count, e->m[0], lc[0], bones);
         }
-        for (UINT i = 0; i < nrecs; i++) {
-            struct rec *e = &recs[i];
-            if (e->shader || !e->vb) continue;
-            float dx = e->m[0][3] - ctr[0], dy = e->m[1][3] - ctr[1], dz = e->m[2][3] - ctr[2];
-            if (moving_set(loaded_scene) || dx * dx + dy * dy + dz * dz < 2300 * 2300)
-                hd_cmap_prop(d, d3d9_vb(e->vb), e->type, e->start, e->count, e->m[0]);
+        hd_cmap_near(d);
+        for (UINT i = 0; i < nprecs; i++) {
+            struct prec *e = &precs[i];
+            if (!e->vb || !e->tex) continue;
+            float q[4];
+            for (int a = 0; a < 4; a++) q[a] = clip[a][0] * e->m[3] + clip[a][1] * e->m[7] + clip[a][2] * e->m[11] + clip[a][3];
+            if (q[3] <= 0 || q[0] < -1.4f * q[3] || q[0] > 1.4f * q[3] || q[1] < -1.4f * q[3] || q[1] > 1.4f * q[3] ||
+                q[2] < -0.4f || q[2] > 1.4f * q[3]) continue;
+            IDirect3DBaseTexture8 *t = textures_effective(e->tex);
+            struct IDirect3DTexture9 *t9 = t ? d3d9_texture((IDirect3DTexture8 *)t) : NULL;
+            hd_cmap_prop(d, d3d9_vb(e->vb), e->type, e->start, e->count, e->m, (struct IDirect3DBaseTexture9 *)t9);
         }
         hd_cmap_end(d);
         IDirect3DDevice8_EndScene(dev);
@@ -475,7 +535,7 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
     if (proto < 0) return 0;
     float rows[3][4];
     world_rows(dev, rows);
-    if (!hd_solid_claim(proto, rows[0], loaded_scene >= 3 && textures_prop_shadow(tex))) return loaded_scene != 0;
+    if (!hd_solid_claim(proto, rows[0], 1)) return loaded_scene != 0;
     merge_flush(dev);
     if (hd_prepass_needed()) prepass(dev);
     hd_solid_draw(d3d9_device(dev), proto, rows[0]);
@@ -630,7 +690,7 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
         hd_invalidate();
         if (hd_prepass_needed()) prepass(dev);
         if (!hd_additions_done()) hd_additions(d), merge_state_changed();
-        if (api == 0) record_caster(dev, shader, type, start, count, NULL);
+        if (api == 0) record_caster(dev, shader, type, start, count);
         return solid_globe(dev, api, type, start, count);
     }
     if ((shader & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW) return hd_sprite_swap(d, textures_bound_hash(0)), 0;
@@ -679,9 +739,9 @@ static int draw4(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UINT sta
     // Market stall, canopy and posts travel together across the snow.
     int stall = loaded_scene == 0 && rows[0][3] > 19000 && rows[0][3] < 21000 &&
         (raw == 0xbc608184f5880e29ULL || raw == 0x23c99acd4ecb84f3ULL || raw == 0xb20a7bff22312eddULL);
-    // Placed props can move or break. The static level already casts its own shadow.
-    if (stall || (loaded_scene >= 3 && zwrite && !blend && (rows[0][3] || rows[1][3] || rows[2][3]) && textures_prop_shadow(raw)))
-        record_caster(dev, 0, type, start, count, rows[0]);
+    // Placed props can move or break; the static level already casts its own shadow. They cast into the near map.
+    if (stall || (loaded_scene >= 3 && zwrite && !blend && (rows[0][3] || rows[1][3] || rows[2][3])))
+        record_prop(dev, type, start, count, rows[0], textures_bound(0));
     if (loaded_scene == PLANET_LOOK && hd_live_door_shadows()) planet_door_shadow(dev, raw, type, start, count, rows[0]);
     if (attached) {
         quick_restore(dev);

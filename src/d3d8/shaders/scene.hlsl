@@ -183,11 +183,19 @@ float4 ps_shadow_depth(DepthOut i) : COLOR
 
 float sum_shadow(float4 samples, float z)
 {
-    return dot(TEXEL.z > 0.5 ? step(saturate(z), samples) : samples, 1);
+    return dot(step(saturate(z), samples), 1);
 }
 
-float tap(float2 uv, float z, float2 d) { return tex2Dproj(SHADOW, float4(uv + d, z, 1)).r; }
-float ctap(float2 uv, float z, float2 d) { return tex2Dproj(CSHADOW, float4(uv + d, z, 1)).r; }
+float tap(float2 uv, float z, float2 d) {
+    uv += d;
+    if (uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1) return 1;
+    return tex2Dproj(SHADOW, float4(uv, z, 1)).r;
+}
+float ctap(float2 uv, float z, float2 d) {
+    uv += d;
+    if (uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1) return 1;
+    return tex2Dproj(CSHADOW, float4(uv, z, 1)).r;
+}
 
 // Twelve filtered taps, the disc turned per pixel.
 float sun_shadow(float3 w, float2 vpos)
@@ -208,9 +216,9 @@ float sun_shadow(float3 w, float2 vpos)
     float4 ac = float4(ctap(c.xy, c.z, 0.5 * cr + 0.5 * cu), ctap(c.xy, c.z, -0.5 * cr + 0.5 * cu),
                        ctap(c.xy, c.z, 0.5 * cr - 0.5 * cu), ctap(c.xy, c.z, -0.5 * cr - 0.5 * cu));
     float z = saturate(s.z);
-    float4 lit_samples = TEXEL.z > 0.5 ? step(z, a0) + step(z, a1) + step(z, a2) : a0 + a1 + a2;
+    float4 lit_samples = step(z, a0) + step(z, a1) + step(z, a2);
     float lit = dot(lit_samples, 1);
-    float ch = sum_shadow(ac, c.z);
+    float ch = (c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1 && c.z >= 0 && c.z <= 1) ? sum_shadow(ac, c.z) : 4;
     return lit / 12 * (ch / 4);
 }
 
