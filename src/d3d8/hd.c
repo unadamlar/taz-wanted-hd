@@ -45,7 +45,7 @@ struct target { IDirect3DTexture9 *t; IDirect3DSurface9 *s; UINT w, h; };
 
 static struct level {
     float sun[3], sun_col[3], sky[3], ground[3], soft, ao_radius, ao_strength, fog[3], fog_start, fog_end;
-    float exposure, bloom_t, bloom_s, sat, contrast, water_h, water[3], clarity, fade0, fade1, sky_scale, unbake, unbake_keep, char_fill[3], char_keep, char_lamp, hold, shadow_y, glow_add, desat, hold_shade, live_door_shadows;
+    float exposure, bloom_t, bloom_s, sat, contrast, water_h, water[3], clarity, fade0, fade1, sky_scale, unbake, unbake_keep, char_fill[3], char_keep, char_lamp, hold, shadow_y, shadow_bounds[4], glow_add, desat, hold_shade, live_door_shadows;
 } lv;
 
 static int scene_no = -1;
@@ -296,7 +296,7 @@ static void read_ini(void)
         K("fog_color", fog, 3), K("fog_start", fog_start, 1), K("fog_end", fog_end, 1), K("exposure", exposure, 1),
         K("bloom_threshold", bloom_t, 1), K("bloom_strength", bloom_s, 1), K("saturation", sat, 1), K("contrast", contrast, 1),
         K("water_height", water_h, 1), K("water_color", water, 3), K("water_clarity", clarity, 1),
-        K("grass_fade_start", fade0, 1), K("grass_fade_end", fade1, 1), K("sky_scale", sky_scale, 1), K("unbake", unbake, 1), K("unbake_keep", unbake_keep, 1), K("char_fill", char_fill, 3), K("char_keep", char_keep, 1), K("char_lamp", char_lamp, 1), K("hold", hold, 1), K("shadow_floor", shadow_y, 1), K("glow_add", glow_add, 1), K("desaturate", desat, 1), K("hold_shade", hold_shade, 1),
+        K("grass_fade_start", fade0, 1), K("grass_fade_end", fade1, 1), K("sky_scale", sky_scale, 1), K("unbake", unbake, 1), K("unbake_keep", unbake_keep, 1), K("char_fill", char_fill, 3), K("char_keep", char_keep, 1), K("char_lamp", char_lamp, 1), K("hold", hold, 1), K("shadow_floor", shadow_y, 1), K("shadow_bounds", shadow_bounds, 4), K("glow_add", glow_add, 1), K("desaturate", desat, 1), K("hold_shade", hold_shade, 1),
         K("live_door_shadows", live_door_shadows, 1),
     };
     while (fgets(line, sizeof line, f)) {
@@ -307,8 +307,8 @@ static void read_ini(void)
         sscanf(line, "%63s", key);
         for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
             if (strcmp(key, keys[i].key)) continue;
-            float v[3];
-            int got = sscanf(eq + 1, "%f %f %f", &v[0], &v[1], &v[2]);
+            float v[4];
+            int got = sscanf(eq + 1, "%f %f %f %f", &v[0], &v[1], &v[2], &v[3]);
             if (got >= keys[i].n) memcpy((BYTE *)&lv + keys[i].at, v, keys[i].n * 4);
         }
     }
@@ -1550,11 +1550,17 @@ void hd_shadow_begin(hd_dev d)
 {
     // Cover the whole level's additions plus a margin, with a fixed projection across door poses.
     float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f }, ctr[3], hw = 0;
+    int fixed = lv.shadow_bounds[2] > lv.shadow_bounds[0] && lv.shadow_bounds[3] > lv.shadow_bounds[1];
     for (UINT i = 0; i < nchunks; i++)
         for (int a = 0; a < 3 && chunks[i].hi[0] - chunks[i].lo[0] < 1e6f; a++) { // not an open sea: it casts nothing
+            if (fixed && a != 1) continue;
             if (chunks[i].lo[a] < lo[a]) lo[a] = chunks[i].lo[a];
             if (chunks[i].hi[a] > hi[a]) hi[a] = chunks[i].hi[a];
         }
+    if (fixed) {
+        lo[0] = lv.shadow_bounds[0], lo[2] = lv.shadow_bounds[1];
+        hi[0] = lv.shadow_bounds[2], hi[2] = lv.shadow_bounds[3];
+    }
     for (int a = 0; a < 3; a++) ctr[a] = (lo[a] + hi[a]) / 2;
     for (int a = 0; a < 3; a += 2) if ((hi[a] - lo[a]) / 2 > hw) hw = (hi[a] - lo[a]) / 2;
     hw = hw * 1.15f + 800;

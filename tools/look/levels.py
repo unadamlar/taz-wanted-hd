@@ -253,6 +253,7 @@ SAFARI_LOOK = dict(
 )
 
 # ---- aquarium (scene 6): a beach and water park on islands in the sea, entered down a long slide.
+AQUA_HUB = (-96.0, -79.0, 116.0, 127.0)
 AQUA_RULES = [
     ("resobjs/*", "gameplay"), ("aqua/extras/*", "gameplay"), ("aqua/textures/tazbook*", "gameplay"), ("aqua/textures/tazwanted", "gameplay"),
     ("aqua/textures/tazanted02", "gameplay"), ("aqua/textures/*crate*", "gameplay"), ("aqua/textures/treasurechest*", "gameplay"),
@@ -713,7 +714,8 @@ LEVELS = {
                    materials=tuple(SAFARI_TILES) + ("lawn", "dirt", "grass", "flat", "flat_wind", "water", "water_bed", "foam", "bark", "leaves", "leaf_core", "ivy"), tiles=SAFARI_TILES,
                    detail=SAFARI_DETAIL, binds={"ground": (("lawn", 0, 0.0, 1.0), ("dirt", 1, -0.14, -0.05))}, sky_gain=1.3),
     "aqua": dict(scene=6, pak="aqua", blend="zoo-levels/aqua/aqua.blend", out="zoo-levels/aqua/pass1", rules=AQUA_RULES, hand=AQUA_HAND,
-                 look=AQUA_LOOK, hdri=None, hdri_rotation=0.0, hub=(-96.0, -79.0, 116.0, 127.0), sky_panels=True, night_sky=False, clutter=False, island_boxes=True,
+                 look=AQUA_LOOK, hdri=None, hdri_rotation=0.0, hub=AQUA_HUB, sky_panels=True, night_sky=False, clutter=False, island_boxes=True,
+                 shadow_bounds=AQUA_HUB,  # distant backdrop palms otherwise stretch the static shadow map to 183k units
                  captures=("zoo-levels/aqua/world-hero.bin", "zoo-levels/aqua/world-sweep-a.bin", "zoo-levels/aqua/world-sweep-b.bin"),
                  materials=tuple(AQUA_TILES) + ("dirt", "water", "water_bed"), tiles=AQUA_TILES, detail=AQUA_DETAIL, sky_gain=1.3, foam=0, water_walls=False, sea="#5f9a9c", sea_horizon="#58aab8", sea_plane=0.0, ground_tint=(0.69, 0.6, 0.47)),
     "zooboss": dict(scene=7, pak="zooboss", blend="zoo-levels/zooboss/zooboss.blend", out="zoo-levels/zooboss/pass1", rules=ZOOBOSS_RULES, hand=ZOOBOSS_HAND,

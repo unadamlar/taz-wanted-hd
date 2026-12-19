@@ -122,6 +122,8 @@ unbake_keep  optional, 0 to 1: how much of the baked light's tint stays, at the 
 char_fill  optional, three numbers: extra ambient on characters only, so they read away from a night level's lamps
 char_lamp  optional, default 1: how strongly the level's lamps light characters
 shadow_floor  optional: the height below which `hold` surfaces take no sun shadow
+shadow_bounds  optional, four numbers x0 z0 x1 z1: the static shadow map's covered area before the
+               renderer's margin, so distant backdrop geometry does not enlarge the whole map
 live_door_shadows  optional. Planet X exports omit door leaves from the static casters when this is 1.
                    The renderer uses their most recent game transforms for the sun shadow.
 hold       optional. Above 0 game surfaces keep their painted colour through the tone curve; light only shades it
