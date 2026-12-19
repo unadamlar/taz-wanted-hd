@@ -2170,8 +2170,234 @@ def painted_courses(faces, columns, rows, rise, wall=False):
     return m.done().get("paint")
 
 
+
+
+CITY_SKYLINE_SPECS = (
+    # capture cluster bounds in Blender units (x0, x1, depth0, depth1, top height) -> game units *250
+    (47.8, 59.3, 48.3, 67.3, 21.7, "cool"), (-38.2, -11.6, -76.0, -62.6, 9.2, "warm"),
+    (-57.8, -36.6, -48.7, -28.9, 12.5, "cool"), (-82.9, -65.3, -32.1, 0.1, 3.9, "warm"),
+    (-69.2, -58.8, 14.8, 34.9, -0.4, "cool"), (65.3, 82.9, -30.2, -2.9, 3.9, "warm"),
+    (67.2, 77.6, 15.3, 35.5, -1.6, "cool"), (-12.7, 11.7, 68.4, 89.7, 27.4, "cool"),
+    (-16.2, 14.5, -51.1, -40.4, -13.2, "warm"), (-69.3, -49.4, 50.8, 72.0, 22.7, "cool"),
+    (12.4, 30.2, -89.7, -67.2, 2.3, "warm"), (35.1, 55.6, -57.0, -32.3, 15.2, "cool"),
+    (-70.6, -66.6, 3.1, 20.1, -3.6, "warm"),
+)
+
+
+def city_skyline(cfg):
+    """Replaces the game's fourteen flat chblock skyline cards (111 box pieces around the hub) with stepped 3D
+    office towers: two or three towers per captured cluster footprint, curtain-wall glass, projecting metal corner
+    ribs and spandrels, roof setbacks, neon accent blades and antenna beacons. Coordinates are the captured chblock
+    cluster bounds converted Blender -> game units (x, y up, z depth)."""
+    M = Mesh(67)
+    K = 250.0
+    BASE = -22.6 * K - 180.0
+    neon = [srgb(c) for c in ("#39e6ff", "#ff42cc", "#ffbe45", "#52ffd2", "#ffe6a8", "#ff5a3a", "#8c7dff")]
+    red = srgb("#ff2a20")
+    silver = srgb("#c4d3eb")
+    gold = srgb("#ffd28a")
+
+    def tower(bounds, top, seed, kind, tallest=False):
+        rng = np.random.default_rng(seed)
+        x0, x1, z0, z1 = bounds
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+        w, d = x1 - x0, z1 - z0
+        h = top - BASE
+        warm = (kind == "warm") ^ (rng.random() < 0.28)
+        glass = "d_tower_glass_warm" if warm else "d_tower_glass"
+        trim = "d_tower_trim" if (rng.random() < (0.62 if tallest else 0.40)) else "d_tower_metal"
+        trim_col = gold if trim == "d_tower_trim" else silver
+        gcol = np.array((1.0, 1.0, 1.0), np.float32)
+        if tallest:
+            tiers = ((0.0, 0.40, 1.0), (0.40, 0.71, 0.79), (0.71, 0.90, 0.59), (0.90, 1.0, 0.40))
+        else:
+            tiers = ((0.0, 0.48, 1.0), (0.48, 0.80, 0.76), (0.80, 1.0, 0.52))
+        last = None
+        for k, (f0, f1, scale) in enumerate(tiers):
+            ty0, ty1 = BASE + h * f0, BASE + h * f1
+            if k == 0:
+                ty0 -= 40.0
+            tw, td = w * scale, d * scale
+            bx0, bx1, bz0, bz1 = cx - tw / 2, cx + tw / 2, cz - td / 2, cz + td / 2
+            M.box(glass, (bx0, ty0, bz0), (bx1, ty1, bz1), gcol, bevel=min(28.0, 0.07 * min(tw, td)))
+            # projecting metal corner ribs, upper tiers only on secondary towers
+            cs = min(78.0, max(26.0, 0.045 * min(tw, td)))
+            for px, pz in ((bx0, bz0), (bx0, bz1), (bx1, bz0), (bx1, bz1)):
+                M.box(trim, (px - cs / 2, ty0, pz - cs / 2), (px + cs / 2, ty1, pz + cs / 2), trim_col, bevel=cs * 0.16)
+            # vertical neon blade on front/back and both sides of the upper two tiers
+            if k >= max(1, len(tiers) - 2):
+                nc = neon[(seed * 3 + k + (1 if tallest else 0)) % len(neon)]
+                sw = max(20.0, min(42.0, 0.018 * min(tw, td)))
+                y0, y1 = ty0 + 0.10 * (ty1 - ty0), ty1 - 0.10 * (ty1 - ty0)
+                if tw > 0.5 * w:
+                    xa, xb = bx0 + 0.22 * tw, bx0 + 0.78 * tw
+                    for zface, sgn in ((bz0, -1), (bz1, 1)):
+                        zlo, zhi = (zface - 28.0, zface + 2.0) if sgn < 0 else (zface - 2.0, zface + 28.0)
+                        for xp in (xa, xb):
+                            M.box("city_neon", (xp - sw / 2, y0, zlo), (xp + sw / 2, y1, zhi), nc, bevel=3.0)
+                za, zb = bz0 + 0.22 * td, bz0 + 0.78 * td
+                for xface, sgn in ((bx0, -1), (bx1, 1)):
+                    xlo, xhi = (xface - 28.0, xface + 2.0) if sgn < 0 else (xface - 2.0, xface + 28.0)
+                    for zp in (za, zb):
+                        M.box("city_neon", (xlo, y0, zp - sw / 2), (xhi, y1, zp + sw / 2), nc, bevel=3.0)
+            if k < len(tiers) - 1:  # projecting setback cornice
+                M.box(trim, (bx0 - 32.0, ty1 - 34.0, bz0 - 32.0), (bx1 + 32.0, ty1 + 46.0, bz1 + 32.0), trim_col, bevel=10.0)
+            last = (bx0, bx1, bz0, bz1, ty1)
+        lx0, lx1, lz0, lz1, ly = last
+        # roof cap and mechanical penthouse
+        M.box(trim, (lx0 - 26.0, ly - 24.0, lz0 - 26.0), (lx1 + 26.0, ly + 62.0, lz1 + 26.0), trim_col, bevel=12.0)
+        mw, md = 0.44 * (lx1 - lx0), 0.44 * (lz1 - lz0)
+        mh = max(130.0, 0.045 * h)
+        M.box("d_tower_metal",
+              (cx - mw / 2, ly + 40.0, cz - md / 2), (cx + mw / 2, ly + mh, cz + md / 2), silver, bevel=14.0)
+        # antenna mast and beacon on most towers, a second shorter one on the tallest
+        if tallest or rng.random() < 0.72:
+            mast = (0.13 + 0.08 * rng.random()) * h + 150.0
+            M.tube("d_tower_metal", [(cx, ly + mh - 20.0, cz), (cx, ly + mast, cz)], [max(28.0, 0.025 * h), 10.0], silver, sides=6)
+            M.ball("city_neon", (cx, ly + mast + 22.0, cz), 30.0, red, sides=10, stacks=5)
+            if tallest:
+                ax, az = cx - 0.22 * (lx1 - lx0), cz + 0.18 * (lz1 - lz0)
+                M.tube("d_tower_metal", [(ax, ly + 30.0, az), (ax, ly + 0.62 * mast, az)], [18.0, 8.0], silver, sides=6)
+                M.ball("city_neon", (ax, ly + 0.62 * mast + 18.0, az), 20.0, red, sides=8, stacks=4)
+
+    for ci, (bx0, bx1, by0, by1, bztop, kind) in enumerate(CITY_SKYLINE_SPECS):
+        rng = np.random.default_rng(200 + ci)
+        x0, x1, z0, z1 = bx0 * K, bx1 * K, by0 * K, by1 * K
+        if x1 - x0 < 760.0:
+            c = (x0 + x1) / 2; x0, x1 = c - 380.0, c + 380.0
+        if z1 - z0 < 760.0:
+            c = (z0 + z1) / 2; z0, z1 = c - 380.0, c + 380.0
+        top = BASE + (bztop * K - BASE) * (1.42 + 0.10 * rng.random())
+        w, d = x1 - x0, z1 - z0
+        major_x = w >= d
+        span, minor = (w, d) if major_x else (d, w)
+        n = 4 if span > minor * 1.50 else 3 if span > minor * 1.02 else 2
+        weights = rng.uniform(0.8, 1.2, n)
+        weights = weights / weights.sum()
+        cuts = np.cumsum(np.r_[0.0, weights]) * span
+        main_i = int(np.argmax(weights))
+        for ti in range(n):
+            a, b = cuts[ti], cuts[ti + 1]
+            if major_x:
+                gx0, gx1, gz0, gz1 = x0 + a, x0 + b, z0, z1
+            else:
+                gx0, gx1, gz0, gz1 = x0, x1, z0 + a, z0 + b
+            # small gaps are hidden by keeping towers touching; narrow towers stay full depth
+            factor = 1.0 if ti == main_i else rng.uniform(0.62, 0.94)
+            top_i = BASE + (top - BASE) * factor
+            kind_i = kind if (ti == main_i or ti % 2 == 0) else ("cool" if kind == "warm" else "warm")
+            tower((gx0, gx1, gz0, gz1), top_i, 1000 + ci * 17 + ti * 5, kind_i, tallest=(ti == main_i))
+    # a farther ring of slimmer background towers fills the horizon behind the captured ring
+    far = (
+        (-120, -85, 8, 7, 22, "warm"), (-140, -25, 9, 8, 28, "cool"), (-130, 28, 8, 9, 20, "warm"), (-112, 80, 9, 8, 31, "cool"),
+        (-80, 125, 10, 9, 29, "warm"), (-35, 140, 8, 8, 34, "cool"), (12, 150, 10, 9, 30, "warm"), (55, 138, 9, 9, 36, "cool"),
+        (95, 122, 10, 9, 32, "warm"), (128, 80, 8, 9, 27, "cool"), (142, 30, 10, 8, 33, "warm"), (135, -28, 9, 8, 26, "cool"),
+        (112, -82, 8, 9, 22, "warm"), (70, -128, 9, 8, 27, "cool"), (20, -145, 8, 9, 23, "warm"), (-35, -138, 10, 8, 30, "cool"),
+        (-85, -118, 8, 9, 25, "warm"), (-125, -72, 9, 8, 29, "cool"),
+    )
+    for fi, (cx, cy, hx, hy, zt, kind) in enumerate(far):
+        bounds = ((cx - hx) * K, (cx + hx) * K, (cy - hy) * K, (cy + hy) * K)
+        tower(bounds, zt * K, 5000 + fi * 19, kind, tallest=(fi % 5 == 0))
+    return M.done()
+
+
+def city_north_row(cfg):
+    """The flat pastel north street wall behind the Gladiatoons arena (chubdept02/03, chubred, chubgreen05,
+    chubyellow01) seen close in the final intro flyover. Builds a continuous modern curtain-wall front across the
+    same row: five stepped glass towers with metal ribs, spandrel bands, projecting cornices, rooftop plant,
+    illuminated neon blades and beacon masts. The old faces stay behind the new volumes."""
+    M = Mesh(71)
+    K = 250.0
+    base = -22.6 * K - 150.0
+    zfront = 53.8 * K - 64.0
+    cyan, amber, magenta, teal = srgb("#45e8ff"), srgb("#ffc45a"), srgb("#ff58d8"), srgb("#5affd4")
+    silver, gold = srgb("#c6d5ec"), srgb("#ffd48a")
+    segments = (
+        # name, x0, x1 (Blender x), body top (game y), crown top (game y), glass, trim, neon
+        ("left", -18.0, -12.2, 990.0, 1880.0, "d_tower_glass_warm", "d_tower_trim", amber),
+        ("wing_l", -12.2, -4.95, 760.0, 1030.0, "d_tower_glass", "d_tower_metal", cyan),
+        ("center", -4.95, 4.30, 900.0, 1660.0, "d_tower_glass", "d_tower_trim", amber),
+        ("wing_r", 4.30, 11.25, 760.0, 1030.0, "d_tower_glass_warm", "d_tower_metal", magenta),
+        ("right", 11.25, 16.10, 990.0, 1900.0, "d_tower_glass", "d_tower_trim", teal),
+    )
+    tile = 3.4 * 1.05 * K  # matches the glass material's world tile period
+    for si, (name, bx0, bx1, body_top, crown_top, glass, trim, ncol) in enumerate(segments):
+        x0, x1 = bx0 * K, bx1 * K
+        xm, w = (x0 + x1) / 2, x1 - x0
+        trim_col = gold if trim == "d_tower_trim" else silver
+        gcol = np.ones(3, np.float32)
+        zback = zfront + 2200.0
+        # curtain-wall volume, tall enough to swallow the old pastel wall and its top
+        M.box(glass, (x0, base, zfront), (x1, body_top, zback), gcol, bevel=34.0)
+        # stepped crown / roof plant, with the centre and corner towers rising above the parapet
+        rise = crown_top - body_top
+        if name == "center":
+            for k, (fr, hgt) in enumerate(((0.74, 0.30), (0.50, 0.34), (0.30, 0.36))):
+                yy0 = body_top + 70.0 + (rise - 120.0) * sum(v[1] for v in ((0.74, 0.30), (0.50, 0.34), (0.30, 0.36))[:k])
+                yy1 = yy0 + (rise - 120.0) * hgt
+                zz0, zz1 = zfront + 150.0 + k * 120.0, zback - 250.0 - k * 90.0
+                hw = 0.5 * w * fr
+                M.box(glass, (xm - hw, yy0, zz0), (xm + hw, yy1, zz1), gcol, bevel=22.0)
+                M.box(trim, (xm - hw - 26, yy1 - 28, zz0 - 26), (xm + hw + 26, yy1 + 46, zz1 + 26), trim_col, bevel=10.0)
+            top_tier = (xm, body_top + 70.0 + (rise - 120.0), zfront + 150.0 + 2 * 120.0, zback - 250.0 - 2 * 90.0, 0.30 * w)
+        elif name in ("left", "right"):
+            # two stacked setbacks and a long needle, like an old newspaper headquarters
+            h1 = body_top + 0.48 * rise
+            h2 = body_top + 0.76 * rise
+            a0 = xm - 0.34 * w
+            a1 = xm + 0.34 * w
+            M.box(glass, (a0, body_top + 60.0, zfront + 200.0), (a1, h1, zback - 300.0), gcol, bevel=22.0)
+            M.box(trim, (a0 - 28.0, h1 - 28.0, zfront + 170.0), (a1 + 28.0, h1 + 44.0, zback - 270.0), trim_col, bevel=10.0)
+            b0, b1 = xm - 0.20 * w, xm + 0.20 * w
+            M.box(glass, (b0, h1 + 40.0, zfront + 420.0), (b1, h2, zback - 520.0), gcol, bevel=16.0)
+            M.box(trim, (b0 - 22.0, h2 - 24.0, zfront + 396.0), (b1 + 22.0, h2 + 38.0, zback - 496.0), trim_col, bevel=8.0)
+            top_tier = (xm, h2 + 30.0, zfront + 480.0, zback - 560.0, 0.12 * w)
+        else:
+            # wings: glass penthouse, roof plant and a low illuminated parapet
+            a0, a1 = xm - 0.34 * w, xm + 0.34 * w
+            M.box(glass, (a0, body_top + 60.0, zfront + 260.0), (a1, body_top + 0.72 * rise, zback - 360.0), gcol, bevel=18.0)
+            M.box(trim, (a0 - 24.0, body_top + 0.72 * rise, zfront + 230.0), (a1 + 24.0, body_top + 0.72 * rise + 48.0, zback - 330.0), trim_col, bevel=8.0)
+            top_tier = (xm, body_top + 0.72 * rise + 40.0, zfront + 300.0, zback - 400.0, 0.18 * w)
+        # parapet cornice + neon ribbon along the roof edge of the whole segment
+        M.box(trim, (x0 - 45.0, body_top - 36.0, zfront - 72.0), (x1 + 45.0, body_top + 58.0, zback + 20.0), trim_col, bevel=14.0)
+        M.box("city_neon", (x0 + 70.0, body_top + 62.0, zfront - 90.0), (x1 - 70.0, body_top + 104.0, zfront - 54.0), ncol, bevel=4.0)
+        M.box("city_neon", (x0 - 18.0, body_top - 8.0, zfront - 86.0), (x0 + 90.0, body_top + 120.0, zfront - 52.0), ncol, bevel=4.0)
+        M.box("city_neon", (x1 - 90.0, body_top - 8.0, zfront - 86.0), (x1 + 18.0, body_top + 120.0, zfront - 52.0), ncol, bevel=4.0)
+        # tall vertical ribs / pilasters on the front, from podium to cornice
+        nrib = max(3, int(round(w / 720.0)) + 1)
+        rxs = np.linspace(x0 + 55.0, x1 - 55.0, nrib)
+        for ri, rx in enumerate(rxs):
+            ww = 86.0 if ri in (0, nrib - 1) else 56.0
+            M.box(trim, (rx - ww / 2, base, zfront - 62.0), (rx + ww / 2, body_top + 36.0, zfront + 30.0), trim_col, bevel=10.0)
+        # horizontal spandrels / floor ledges aligned to the glass tile; they break up the big wall into floors
+        nlev = int(body_top // (tile * 0.5))
+        for li in range(1, nlev):
+            ly = li * tile * 0.5
+            if ly < base + 180.0 or ly > body_top - 100.0:
+                continue
+            M.box("d_tower_metal", (x0 + 8.0, ly - 18.0, zfront - 38.0), (x1 - 8.0, ly + 22.0, zfront + 40.0), silver, bevel=5.0)
+        # vertical neon blades flanking the facade, and a pair on tall corner towers
+        for xpos in (x0 + 185.0, x1 - 185.0):
+            y0, y1 = base + 0.36 * (body_top - base), body_top - 50.0
+            M.box("city_neon", (xpos - 26.0, y0, zfront - 78.0), (xpos + 26.0, y1, zfront - 34.0), ncol, bevel=5.0)
+        # crown mast and red beacon
+        tx, ty, tz0, tz1, thw = top_tier
+        mast_top = crown_top
+        if crown_top > body_top + 700.0:
+            M.tube("d_tower_metal", [(tx, ty, (tz0 + tz1) / 2), (tx, mast_top + 260.0, (tz0 + tz1) / 2)], [34.0, 10.0], silver, sides=8)
+            M.ball("city_neon", (tx, mast_top + 285.0, (tz0 + tz1) / 2), 36.0, srgb("#ff3324"), sides=12, stacks=6)
+            for sx in (-1, 1):
+                ax = tx + sx * thw * 0.85
+                M.tube("d_tower_metal", [(ax, ty, zfront + 240.0), (ax, ty + 0.55 * (mast_top - ty), zfront + 240.0)], [22.0, 8.0], silver, sides=6)
+                M.ball("city_neon", (ax, ty + 0.55 * (mast_top - ty) + 18.0, zfront + 240.0), 20.0, ncol, sides=8, stacks=4)
+        else:
+            M.box("d_tower_metal", (tx - thw * 0.7, ty, tz0), (tx + thw * 0.7, ty + 180.0, tz1), silver, bevel=14.0)
+            M.tube("d_tower_metal", [(tx, ty + 170.0, (tz0 + tz1) / 2), (tx, crown_top + 140.0, (tz0 + tz1) / 2)], [22.0, 8.0], silver, sides=6)
+    return M.done()
+
+
 BUILDERS = {"watchtower": watchtower, "kennel": kennel, "castle": castle, "temple": temple, "ice_gate": ice_gate, "lagoon_castle": lagoon_castle,
-            "station": station, "safari_temple_roof": safari_temple_roof}
+            "station": station, "safari_temple_roof": safari_temple_roof, "city_skyline": city_skyline, "city_north_row": city_north_row}
 
 
 def build(cfg):

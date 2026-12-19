@@ -24,7 +24,7 @@ void log_line(const char *fmt, ...);
 enum { OPAQUE_KIND, CARD, GRASS, WATER_KIND, GLASS_KIND, CASTER_KIND };
 enum { F_TRIPLANAR = 1, F_TWOSIDED = 2, F_WIND = 4 };
 enum { PASS_COLOUR, PASS_DEPTH, PASS_SHADOW, PASS_GLASS, PASS_NEAR_Z, PASS_NEAR };
-enum { BIND_PAINT = 5 };
+enum { BIND_PAINT = 5, BIND_TINT = 7 };
 // Our samplers sit above the stages the game uses (it never enables stage 7), so its state caching never sees them.
 enum { SMP_FUR = 5, SMP_LIGHTS = 6, SMP_DEPTH = 7, SMP_NORMAL, SMP_ALBEDO, SMP_SKY, SMP_SHADOW, SMP_CMAP, SMP_AO, SMP_ALBEDO2, SMP_NORMAL2 };
 
@@ -1766,7 +1766,12 @@ static void make_wmat(struct wmat *e, UINT64 hash)
             e->emit[0] = glows[i].strength, e->emit[1] = glows[i].mask == 3 ? -100 : glows[i].mask ? glows[i].lo : -1, e->emit[2] = glows[i].mask ? 1 / (fabsf(span) < 0.001f ? 0.001f : span) : 1;
         }
     for (UINT i = 0; i < nbinds; i++) {
-        if (binds[i].hash != hash || (UINT)binds[i].mat >= nmats) continue;
+        if (binds[i].hash != hash) continue;
+        if (binds[i].mask == BIND_TINT) { // keep the game's baked vertex colour tint on this surface
+            e->emit[3] = 0;
+            continue;
+        }
+        if ((UINT)binds[i].mat >= nmats) continue;
         if (binds[i].mask == BIND_PAINT) e->paint = (IDirect3DBaseTexture9 *)mats[binds[i].mat].albedo;
         else if (n < 2) b[n++] = &binds[i];
     }

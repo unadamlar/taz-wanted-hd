@@ -112,13 +112,88 @@ def _render_pano(sc, path, n, transparent):
     return px.reshape(n // 2, n, 4)[::-1].copy()
 
 
+
+
+def city_night_pano(w=2048, h=1024):
+    """A modern moonlit city sky in scene-linear equirect: deep indigo zenith, violet-blue horizon glow,
+    thin cloud wisps and a field of small soft stars. No painted skyline; the 3D towers supply the city."""
+    y, x = np.mgrid[0:h, 0:w]
+    lat = np.pi / 2 - (y + 0.5) / h * np.pi
+    zc = np.clip(np.sin(lat), 0, 1)
+    v = zc ** 0.55
+
+    def lin(c):
+        a = np.asarray(c, np.float32) / 255.0
+        return np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
+    zen, hor, warm = lin((4, 8, 26)), lin((15, 26, 64)), lin((27, 35, 78))
+    t1 = np.clip(v / 0.12, 0, 1)[..., None]
+    t2 = np.clip((v - 0.12) / 0.88, 0, 1)[..., None]
+    col = (warm * (1 - t1) + hor * t1) * (1 - t2) + zen * t2
+
+    def pnoise(beta, seed, sx=1.0, sy=1.0):
+        fy = np.fft.fftfreq(h)[:, None] * sy
+        fx = np.fft.fftfreq(w)[None, :] * sx
+        r = np.hypot(fx, fy)
+        r[0, 0] = 1
+        sp = np.fft.fft2(np.random.default_rng(seed).normal(size=(h, w))) / r ** beta
+        sp[0, 0] = 0
+        a = np.fft.ifft2(sp).real
+        return ((a - a.min()) / (a.max() - a.min())).astype(np.float32)
+    n1, n2, n3 = pnoise(2.2, 31, 1.5), pnoise(1.3, 32, 2.2), pnoise(2.6, 33, 0.8)
+    wisp = np.clip((n1 * 0.72 + n2 * 0.28 - 0.58) / 0.22, 0, 1)
+    wisp = wisp * wisp * (3 - 2 * wisp)
+    band = np.clip(np.sin(lat * 2.6 + 0.4) * 0.5 + 0.5, 0, 1)
+    wisp *= np.clip((np.sin(lat) - 0.015) / 0.08, 0, 1) * (0.35 + 0.65 * band) * np.clip(1.0 - zc * 0.8, 0, 1)
+    cloud = np.array((0.10, 0.14, 0.32), np.float32) * (0.55 + 0.45 * n3[..., None])
+    col = col * (1 - 0.12 * wisp[..., None]) + cloud * (0.12 * wisp[..., None])
+    # soft violet city glow hugging the horizon
+    glow = np.exp(-(np.clip(lat, 0, None) / 0.105) ** 2) * (0.55 + 0.45 * n2)
+    col += np.array((0.022, 0.032, 0.095), np.float32) * (0.20 * glow[..., None])
+    # below horizon: dark ground with a trace of reflected glow
+    m = np.clip((np.clip(-np.sin(lat), 0, 1) - 0.0) / 0.14, 0, 1)[..., None]
+    low = np.array((0.003, 0.004, 0.014), np.float32) + np.array((0.022, 0.026, 0.075), np.float32) * np.exp(-np.clip(-np.sin(lat), 0, None) / 0.09)[..., None]
+    col = col * (1 - m) + low * m
+    # stars: distributed uniformly on the cap, soft 3x3 points, some bright ones with a small halo
+    rng = np.random.default_rng(12)
+    ns = 1100
+    slon = rng.uniform(-np.pi, np.pi, ns)
+    slat = np.arcsin(rng.uniform(0.03, 1.0, ns) * np.sin(np.pi / 2))
+    spx = (slon / (2 * np.pi) + 0.5) * w - 0.5
+    spy = (0.5 - slat / np.pi) * h - 0.5
+    sb = rng.uniform(0.035, 0.52, ns) ** 1.8
+    for k in range(ns):
+        px, py, b = spx[k], spy[k], sb[k]
+        ix, iy = int(round(px)), int(round(py))
+        if not (1 <= ix < w - 1 and 1 <= iy < h - 2):
+            continue
+        colr = np.array((1.0, rng.uniform(0.90, 1.0), rng.uniform(0.84, 1.0)), np.float32)
+        if b > 0.34 and rng.random() < 0.45:
+            sig = 0.85
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    wgt = math.exp(-(dx * dx + dy * dy) / (2 * sig * sig))
+                    col[iy + dy, (ix + dx) % w] += colr * (b * 0.95 * wgt)
+        else:
+            for dy in range(-1, 2):
+                for dx in range(-1, 2):
+                    wgt = math.exp(-(dx * dx + dy * dy) / (2 * 0.50 * 0.50))
+                    col[iy + dy, (ix + dx) % w] += colr * (min(b, 0.55) * 0.85 * wgt)
+    return np.clip(col, 0, 3.0).astype(np.float32)
+
+
 def bake_sky(cache, sc, eye, n=8192, panels=False, night=True):
     """Equirect of what a camera sees beyond the level, scene-linear: the world, with the far hill panels over it.
     The panels on the +y side carry the game's painted sun and are hidden in the dressing, so the -y hills are
-    mirrored across the x axis to close the ring; below the horizon is the hills' own ground colour."""
-    f = Path(cache) / "sky.npz"
+    mirrored across the x axis to close the ring; below the horizon is the hills' own ground colour.
+    panels="clean" drops the painted skybox altogether and adds a modern starry night gradient."""
+    clean = panels == "clean"
+    f = Path(cache) / ("sky_clean.npz" if clean else "sky.npz")
     if f.exists():
         return np.load(f)["sky"]
+    if clean:
+        sky = city_night_pano()
+        np.savez_compressed(f, sky=sky.astype(np.float16))
+        return sky
     panels_ob = [o for o in bpy.data.objects if o.type == "MESH" and
                  any(s.material and s.material.name.startswith("backdrop:") for s in o.material_slots)]
     for o in bpy.data.objects:

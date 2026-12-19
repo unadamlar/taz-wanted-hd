@@ -108,6 +108,7 @@ CITY_GLOW = [  # texture pattern, strength, brightness range that glows (None = 
     ("cityhub/textures/*window*", 0.9, (0.45, 0.75)),
     ("cityhub/textures/chblock*", 2.4, (-0.25, 0.6)), ("cityhub/textures/signtaxi*", 1.2, (0.5, 0.75)), ("cityhub/textures/*tv*.gif", 1.1, None),
     ("cityhub/textures/gladiatoons.gif", 1.1, None), ("cityhub/textures/marvinwash.gif", 1.1, None),
+    ("cityhub_Intro/crispbutton02", 0.65, None),   # the cyan energy bolt in the city intro
 ]
 # The buildings' painted walls keep their paint and get a plaster grain: up close they were flat colour.
 CITY_DETAIL = [(f"cityhub/textures/{p}", "d_wall") for p in (
@@ -664,18 +665,29 @@ LEVELS = {
                                       for t in ("zoohub/textures/gate", "zoohub/textures/zoohubgate")},
                                soft=("zoohub/textures/dinghy2", "zoohub/textures/lilo3"))),
     "cityhub": dict(scene=8, pak="cityhub", blend="city/cityhub.blend", out="city/pass1", rules=CITY_RULES, hand=CITY_HAND,
-                    look=CITY_LOOK, hdri=None, hdri_rotation=0.0, hub=(-66.0, -50.0, 72.0, 82.0), sky_panels=True, clutter=False,
-                    materials=("lawn", "asphalt", "paving", "paint", "grass", "flat", "flat_wind", "bark", "leaf_core", "leaves", "link", "d_wall"), detail=CITY_DETAIL,
-                    flats={"link": ((0.42, 0.44, 0.5), 0.4)},
+                    look=CITY_LOOK, hdri=None, hdri_rotation=0.0, hub=(-66.0, -50.0, 72.0, 82.0), sky_panels="clean", clutter=False,
+                    materials=("lawn", "asphalt", "paving", "paint", "grass", "flat", "flat_wind", "bark", "leaf_core", "leaves", "link", "d_wall",
+                               "d_tower_glass", "d_tower_glass_warm", "d_tower_metal", "d_tower_trim", "city_neon", "d_energy"), detail=CITY_DETAIL,
+                    flats={"link": ((0.42, 0.44, 0.5), 0.4), "city_neon": ((3.6, 3.6, 3.6), 0.25)},
                     captures=("city/world-hero.bin", "city/world-sweep.bin", "city/world-sweep-a.bin", "city/world-sweep-b.bin"),
                     solids=dict(cards={"cityhub/textures/safarigrill01": dict(size=(90.0, 345.0), depth=4.5, tol=1.4, area=30.0, repeat=2, each_draw=True,
                                                                               tint=(2.1, 1.9, 1.35)),
                                        "cityhub/textures/chain2": dict(mat="link", links=True)}, soft=()),
                     trees=("cityhub/textures/tazwood02a", "cityhub/textures/tazfern05*"), fog_color="#20366f",
-                    tints={"leaves": (2.0, 2.4, 1.6), "leaf_core": (2.0, 2.4, 1.6), "bark": (2.4, 1.8, 1.5)},  # readable under moonlight
+                    buildings=dict(city_skyline={}, city_north_row={}), rebuilt=("cityhub/textures/chblock*",),
+                    tint_keep=("cityhub/textures/chubgladcheck01*", "cityhub/textures/chubgladcheck02*"),
+                    texture_binds=(("cityhub_Intro/crispbutton02", "d_energy", 0, 0.0, 1.0),),
+                    tints={"leaves": (2.0, 2.4, 1.6), "leaf_core": (2.0, 2.4, 1.6), "bark": (2.4, 1.8, 1.5),  # readable under moonlight
+                           "d_tower_glass": (1.10, 1.25, 1.45), "d_tower_glass_warm": (1.35, 1.15, 0.95),
+                           "d_tower_metal": (1.5, 1.65, 1.9), "d_tower_trim": (2.0, 1.55, 0.72), "d_energy": (2.8, 3.6, 4.2)},
                     tiles={"asphalt": dict(period=4.0, px=2048, sat=0.75, val=1.2, tint=(0.82, 0.86, 0.95), rough=0.75),
                            "paving": dict(period=4.5, px=2048, sat=0.55, val=1.35, tint=(0.95, 0.96, 1.0), rough=0.82),
-                           "d_wall": dict(set="old_sandstone", period=3.2, px=1024, detail=0.4, triplanar=True, rough=0.72, normal=0.9)},
+                           "d_wall": dict(set="old_sandstone", period=3.2, px=1024, detail=0.4, triplanar=True, rough=0.72, normal=0.9),
+                           "d_tower_glass": dict(made="city_glass", period=3.4, px=1024, triplanar=True, rough=0.28, normal=0.75),
+                           "d_tower_glass_warm": dict(made="city_glass_warm", period=3.4, px=1024, triplanar=True, rough=0.28, normal=0.75),
+                           "d_tower_metal": dict(made="painted_metal", period=2.0, px=512, triplanar=True, rough=0.42, normal=0.7),
+                           "d_tower_trim": dict(made="painted_metal", period=2.4, px=512, triplanar=True, rough=0.38, normal=0.7),
+                           "d_energy": dict(made="city_energy", period=1.2, px=512, triplanar=True, rough=0.25, normal=0.5)},
                     binds={"ground": (("paving", 0, 0.0, 1.0),),  # all slab: the painted joints missed the slabs' own, and the painted grass teeth lay flat beside real blades
                            "lawn": (("lawn", 0, 0.0, 1.0),),
                            "road": (("asphalt", 3, 0.42, 0.56), ("paint", 3, 0.86, 0.93))},

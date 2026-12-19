@@ -11,6 +11,16 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
 
 ## Where it stands
 
+- City intro flyover remade (2026-12-19), after the A1 review. The blimp's gold G keeps its game vertex tint
+  (new mask-7 `BIND_TINT`), the flat pastel north wall behind the arena is five stepped glass/neon towers, the old
+  painted skybox skyline is replaced by a clean procedural starry night sky and stepped 3D glass towers (13 captured
+  skyline cluster footprints plus a far ring), and the cyan energy bolt gets a plasma-vein material and glow. Built
+  by `city_skyline` and `city_north_row` in `tools/look/buildings.py`, `city_glass`/`city_energy` in `made.py`,
+  `city_night_pano` in `bake.py`. Data: `extracted/look/city-remaster/runtime/scene08`. Checked in
+  `~/Games/taz-agents/a1-flyover`: full flyover, city hub gameplay views, F11 Remaster/HD/Original, F5/F9, clean
+  log, 56-60 fps at 2880x1800 4x MSAA with other test games running. Report and before/after:
+  `extracted/look/reports/city-intro-remake/`. Not installed into `play`; no full playthrough.
+
 - Zooney Tunes entrance roof and carved walls (2026-12-19). Safari and Safari race: a hipped lavender stone roof with
   lapped pale courses, purple stepped frieze, crenellated ridge crest and moss closes the open starting hall above the
   three arches. The interior is modelled throughout: coffered ceiling with beams and corbels, upper walls with framed

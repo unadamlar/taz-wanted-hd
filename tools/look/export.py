@@ -2785,6 +2785,7 @@ for cell in cells.values():
 
 # ---------------------------------------------------------------- game textures -> materials, from RULES
 hide, shade, binds, glows, hash_of = set(static_hide), set(), {}, {}, {}
+tint_binds = set()
 
 
 REDDER = (-0.14, -0.05)  # r - g on the raw texture; the kit's "green dominates" edge lands here
@@ -2823,6 +2824,11 @@ for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
     label = pak + "/" + os.path.splitext(name)[0]
     role = dress.role_of(label)
     h = hash_of[label] = fp[f]
+    if any(fnmatch.fnmatch(label, pat) for pat in LEVEL.get("tint_keep", ())):
+        tint_binds.add(h)
+    for pat, mat, mask, lo, hi in LEVEL.get("texture_binds", ()):
+        if fnmatch.fnmatch(label, pat):
+            binds[h] = [(h, MAT_ID[mat], mask, lo, hi)]
     for pat, power, span in LEVEL.get("glow", ()):
         if fnmatch.fnmatch(label, pat):
             glows[h] = (power, *(span or (0.0, 1.0)), 2 if span else 0)
@@ -2850,6 +2856,7 @@ for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
         binds[h] = brick_binds(h, f)
 bind_list = [b for h in sorted(binds) for b in binds[h]]
 bind_list += [(h, mat, 5, 0.0, 1.0) for h, mat in sorted(edge_paint.items())]
+bind_list += [(h, MAT_ID.get("d_wall", 0), 7, 0.0, 1.0) for h in sorted(tint_binds)]
 # Every tree texture goes at a replaced tree's place: dressing may already have renamed a slot (a canopy that shares its paint with a lawn).
 tree_pats = tuple(LEVEL.get("trees", ()))
 swap_entries = set()

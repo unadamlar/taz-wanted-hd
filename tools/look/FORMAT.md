@@ -54,6 +54,7 @@ bind (24 bytes): how a game texture's world surface gets a material
                5 base paint replacement for an ordinary Remaster world draw. Uses the material's albedo in the game's UVs.
                  It supplies the paint sampled by masks 0–4 and does not occupy either detail-material slot.
                6 by the mesh UV's v coordinate: 0 at the game texture's top row, 1 at its bottom
+               7 whole surface, but skips the night-level baked-vertex-colour unbake on this texture (keeps its tint)
   f32 lo, hi   smoothstep range for the mask
                x = r - g (mask 1), 0.3r + 0.59g + 0.11b (mask 2) or min(r, g, b) (mask 3), on the game texture's raw sRGB values
                t = saturate((x - lo) / (hi - lo)); m = t * t * (3 - 2 * t). lo > hi inverts the mask.
