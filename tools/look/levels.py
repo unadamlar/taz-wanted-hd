@@ -712,7 +712,8 @@ LEVELS = {
                                 ("safari/textures/leaf01", "leaf"), ("safari/textures/*sign*", "sign"), ("safari/textures/american_arrow", "sign")),
                    captures=("zoo-levels/safari/world-hero.bin", "zoo-levels/safari/world-sweep-a.bin", "zoo-levels/safari/world-sweep-b.bin"),
                    materials=tuple(SAFARI_TILES) + ("lawn", "dirt", "grass", "flat", "flat_wind", "water", "water_bed", "foam", "bark", "leaves", "leaf_core", "ivy"), tiles=SAFARI_TILES,
-                   detail=SAFARI_DETAIL, binds={"ground": (("lawn", 0, 0.0, 1.0), ("dirt", 1, -0.14, -0.05))}, sky_gain=1.3),
+                   detail=SAFARI_DETAIL, binds={"ground": (("lawn", 0, 0.0, 1.0), ("dirt", 1, -0.14, -0.05))}, sky_gain=1.3,
+                   trees=("safari/textures/tazwood02a", "safari/textures/tazfern05*")),  # placed old trees: the swap drops their bark at that tree
     "aqua": dict(scene=6, pak="aqua", blend="zoo-levels/aqua/aqua.blend", out="zoo-levels/aqua/pass1", rules=AQUA_RULES, hand=AQUA_HAND,
                  look=AQUA_LOOK, hdri=None, hdri_rotation=0.0, hub=AQUA_HUB, sky_panels=True, night_sky=False, clutter=False, island_boxes=True,
                  shadow_bounds=AQUA_HUB,  # distant backdrop palms otherwise stretch the static shadow map to 183k units
@@ -724,6 +725,7 @@ LEVELS = {
                     captures=("zoo-levels/zooboss/world-hero.bin", "zoo-levels/zooboss/world-sweep-a.bin", "zoo-levels/zooboss/world-sweep-b.bin"),
                     materials=tuple(ZOOBOSS_TILES) + ("lawn", "dirt", "brick", "trim", "bark", "leaves", "leaf_core", "grass", "flat", "flat_wind", "water", "water_bed", "foam", "skin"),
                     tiles=ZOOBOSS_TILES, detail=ZOOBOSS_DETAIL, binds={"ground": (("lawn", 0, 0.0, 1.0), ("dirt", 1, -0.14, -0.05))},
+                    trees=("zooboss/textures/tazwood02a", "zooboss/textures/tazfern05*"),  # placed old trees
                     card_models=(("zooboss/textures/gbush", "bush"),)),
     "frontend": dict(scene=1, pak="frontend", blend="screens/capture/frontend.blend", out="screens/pass1", rules=FRONT_RULES, hand=FRONT_HAND,
                      look=FRONT_LOOK, hdri=None, hdri_rotation=0.0, hub=(-25.0, -10.0, 62.0, 42.0), clutter=False, game_sky=True,
@@ -869,6 +871,7 @@ LEVELS["rcsafari"] = _bonus("safari", "rcsafari", 29, ("hero", "sweep-0", "sweep
                                 ("safsign*", "sign"), ("sign[0-9]*", "sign"), ("wardensign*", "sign"), ("electricfencesign*", "sign"), ("hitsignexplan", "sign"))))
 # Its blend was dressed before the safari's trees, palms, drips and vines were: those cards stay the game's.
 LEVELS["rcsafari"]["rules"] = [(p, r) for p, r in LEVELS["rcsafari"]["rules"] if r not in ("tree", "palm", "drip", "vine")]
+LEVELS["rcsafari"].pop("trees", None)
 LEVELS["rcicedome"] = _bonus("icedome", "rcicedome", 27, ("hero", "sweep-0", "sweep-1", "sweep-2"), hub=(-68.0, -53.0, 64.0, 39.0),
                              first=[(f"rcicedome/textures/{p}", "gameplay") for p in _RACE_SIGNS])
 LEVELS["vrmuseum"] = _bonus("museum", "vrmuseum", 21, ("hero", "sweep-0", "sweep-1"), hub=(-14.0, -32.0, 20.0, 32.0),

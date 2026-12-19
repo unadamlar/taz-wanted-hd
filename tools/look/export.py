@@ -2782,8 +2782,24 @@ for line in list(open(os.path.join(ext, "textures", "index.tsv")))[1:]:
 bind_list = [b for h in sorted(binds) for b in binds[h]]
 bind_list += [(h, mat, 5, 0.0, 1.0) for h, mat in sorted(edge_paint.items())]
 # Every tree texture goes at a replaced tree's place: dressing may already have renamed a slot (a canopy that shares its paint with a lawn).
-swaps = sorted({(hash_of[n], *(np.array((S @ o.matrix_world).translation) * K))
-                for o in bpy.data.objects if o.get("kit_replaced") for n in hash_of if any(fnmatch.fnmatch(n, p) for p in LEVEL["trees"])})
+tree_pats = tuple(LEVEL.get("trees", ()))
+swap_entries = set()
+for o in bpy.data.objects:
+    if o.type == "MESH" and o.get("kit_replaced"):
+        pos = np.array((S @ o.matrix_world).translation) * K
+        if np.abs(pos).max() <= 1e-3:  # static merged trees are dropped by hide, not by position
+            continue
+        for n in hash_of:
+            if any(fnmatch.fnmatch(n, p) for p in tree_pats):
+                swap_entries.add((hash_of[n], *pos))
+# Role-based tree levels also have placed old trees whose bark a floating log shares: the old blends may lack kit_replaced, so
+# take every placed draw in the captures that uses a role-tree texture. Its bark would otherwise pass the moving-log exemption.
+role_tree = {h for l, h in hash_of.items() if dress.role_of(l) == "tree"}
+if tree_pats and role_tree:
+    for h, world, kind, count, data in solid.capture(captures, role_tree):
+        if not solid._identity(world):
+            swap_entries.add((h, world[12], world[13], world[14]))
+swaps = sorted(swap_entries)
 
 
 
