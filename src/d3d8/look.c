@@ -516,6 +516,11 @@ static int solid_draw(IDirect3DDevice8 *dev, int api, D3DPRIMITIVETYPE type, UIN
     UINT64 tex = textures_bound_hash(0);
     int stall = loaded_scene == 0 && tex == 0x5933e075342c0f23ULL && n == 4;
     if (api || !n || (!stall && !hd_solid_texture(tex))) return 0;
+    if (hd_hidden(tex)) { // static hidden chunks are dropped by the merge: only placed draws need a solid lookup
+        D3DMATRIX w;
+        if (SUCCEEDED(IDirect3DDevice8_GetTransform(dev, D3DTS_WORLD, &w)) && w._11 == 1 && w._22 == 1 && w._33 == 1 &&
+            !w._41 && !w._42 && !w._43 && !w._12 && !w._13 && !w._21 && !w._23 && !w._31 && !w._32) return 0;
+    }
     // The side-on wall set passes overhead in the two wide shots.
     if (loaded_scene == 0 && tex == 0x5e917596a96c6d2bULL && real_view._33 < 0.9f) return 0;
     IDirect3DDevice8_GetVertexShader(dev, &fvf);

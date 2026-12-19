@@ -422,12 +422,17 @@ def blender_main(argv):
             ob.data.polygons.foreach_get("material_index", mi)
             return hit[np.clip(mi, 0, len(hit) - 1)]
 
+        placed_trees = {o.name for c in ("hero placed", "sweep placed") if c in bpy.data.collections
+                        for o in bpy.data.collections[c].objects} if "solid_trees" in L else set()
         boxes, feet = [], []
         for ob in live:
             m = poly_mask(ob, ("tree",))
             if "trees" in L and named(ob, L["trees"][:1]).any():  # leaves shared with potted plants count only on a tree
                 m = named(ob, L["trees"])
                 ob["kit_replaced"] = True
+            if ob.name in placed_trees:  # the game removes these when it destroys them: export.py replaces them at draw time
+                hide_faces(ob, m)
+                continue
             bark = m & named(ob, ("*/tazwood02a",))
             for isl, _, _ in kit.islands(ob, bark) if bark.any() else ():
                 pts = [ob.matrix_world @ ob.data.vertices[v].co for p in isl for v in ob.data.polygons[p].vertices]

@@ -2690,6 +2690,75 @@ if static_parts:  # the static world's stand-ins, merged per chunk: one proto ea
         k = (t[:, None] * 3 + [0, 1, 2]).ravel()
         place.append((add_proto("standins.%d" % (cid & 0xffff), p[k], n[k], c[k], u[k], m[k]), None))
 
+if LEVEL.get("solid_trees"):  # destructible trees: the game issues placed stump and canopy chunks; replace them per draw
+    st = LEVEL["solid_trees"]
+    def tree_tex(patterns):
+        return {tex_hash[l] for l in tex_hash if any(fnmatch.fnmatch(l, p) for p in patterns)}
+    base_h, canopy_h = tree_tex(st["base"]), tree_tex(st["canopy"])
+    can_g, base_g = collections.defaultdict(list), collections.defaultdict(list)
+    for d in solid.capture(captures, base_h | canopy_h):
+        if solid._identity(d[1]):
+            continue
+        (can_g if d[0] in canopy_h else base_g)[tuple(round(x, 4) for x in d[1])].append(d)
+    pairs = [(k, ds) for k, ds in base_g.items()
+             if any((k[12] - ck[12]) ** 2 + (k[14] - ck[14]) ** 2 < 100.0 ** 2 and k[13] < ck[13] for ck in can_g)]
+    if not can_g or len(pairs) != len(can_g):
+        raise RuntimeError("solid_trees found no placed destructible tree draws")
+    can_keys = {(solid.key_of(d[4]), d[0]) for ds in can_g.values() for d in ds}
+    base_keys = {(solid.key_of(d[4]), d[0]) for _, ds in pairs for d in ds}
+    def local_pts(draws):
+        return np.concatenate([np.frombuffer(d[4], np.float32).reshape(-1, 9)[:, :3] for d in draws])
+    cp = local_pts([d for ds in can_g.values() for d in ds])
+    bp = local_pts([d for _, ds in pairs for d in ds])
+    clo, chi = cp.min(0), cp.max(0)
+    blo, bhi = bp.min(0), bp.max(0)
+    # a kit tree sized to the old canopy's local bounds, based at its bottom (inside the stump)
+    H = (chi[1] - clo[1]) / K
+    R = min(0.5 * max(chi[0] - clo[0], chi[2] - clo[2]) / K * 0.72, 0.36 * H)
+    tree_coll = bpy.data.collections.new("kit_solid_tree")
+    bpy.context.scene.collection.children.link(tree_coll)
+    tr, can = kit.tree((0, 0, 0), H * 0.98, R, SC, seed=57, name="kit_solid_tree", coll=tree_coll)
+    tp, tn, tc, tuv, tm = (np.concatenate(x) for x in zip(*(tris_of(o, True) for o in (tr, can))))
+    tp[:, 1] += float(clo[1])
+    tree_pi = add_proto("solid_tree", tp.astype(np.float32), tn.astype(np.float32), tc.astype(np.float32),
+                        tuv.astype(np.float32), tm.astype(np.int32))
+    for o in (tr, can):
+        bpy.data.objects.remove(o, do_unlink=True)
+    bpy.data.collections.remove(tree_coll)
+    # a cut stump in the old stump's local space (bark sides, cut wood top)
+    sides, ang = 16, np.arange(16) * 2 * np.pi / 16
+    cs, sn = np.cos(ang), np.sin(ang)
+    y0, y1 = float(blo[1]) - 4.0, float(bhi[1])
+    r = float(np.hypot(bp[:, 0], bp[:, 2]).max()) * 1.12
+    prof = [(y0, r * 1.03), (y0 + 26.0, r * 0.99), (0.5 * (y0 + y1), r * 0.92), (y1 - 12.0, r * 0.94), (y1, r * 0.97)]
+    sp, snm, suv, scol, sm = [], [], [], [], []
+    for (ya, ra), (yb, rb) in zip(prof, prof[1:]):
+        dy, dr = yb - ya, rb - ra
+        l = np.hypot(dy, dr); ny, nr = -dr / l, dy / l
+        for j in range(sides):
+            k = (j + 1) % sides
+            sp += [(ra * cs[j], ya, ra * sn[j]), (rb * cs[j], yb, rb * sn[j]), (rb * cs[k], yb, rb * sn[k]),
+                   (ra * cs[j], ya, ra * sn[j]), (rb * cs[k], yb, rb * sn[k]), (ra * cs[k], ya, ra * sn[k])]
+            snm += [(nr * cs[j], ny, nr * sn[j]), (nr * cs[j], ny, nr * sn[j]), (nr * cs[k], ny, nr * sn[k]),
+                    (nr * cs[j], ny, nr * sn[j]), (nr * cs[k], ny, nr * sn[k]), (nr * cs[k], ny, nr * sn[k])]
+            suv += [(0.0, 0.0)] * 6; scol += [(1.0, 1.0, 1.0)] * 6; sm += [MAT_ID["bark"]] * 6
+    yt, rt = y1 + 0.5, r * 0.95
+    for j in range(sides):
+        k = (j + 1) % sides
+        sp += [(0.0, yt, 0.0), (rt * cs[j], yt, rt * sn[j]), (rt * cs[k], yt, rt * sn[k])]
+        snm += [(0.0, 1.0, 0.0)] * 3; sm += [MAT_ID["wood"]] * 3; scol += [(0.8, 0.68, 0.5)] * 3
+        suv += [(0.5, 0.5), (0.5 + 0.5 * cs[j], 0.5 + 0.5 * sn[j]), (0.5 + 0.5 * cs[k], 0.5 + 0.5 * sn[k])]
+    sp, snm, suv, scol, sm = (np.asarray(x, np.float32) for x in (sp, snm, suv, scol, sm))
+    sm = sm.astype(np.int32)
+    k = game_winding(sp, snm)
+    stump_pi = add_proto("solid_stump", sp[k], snm[k], scol[k], suv[k], sm[k])
+    for ky, h in can_keys:
+        solids[(ky, h)] = tree_pi
+    for ky, h in base_keys:
+        solids[(ky, h)] = stump_pi
+    print("export: solid trees, %d canopy chunks and %d stump chunks for %d trees, %d tree triangles" % (
+        len(can_keys), len(base_keys), len(can_g), len(tp) // 3))
+
 # chunks: instance centre -> grid cell; each cell lists (proto, matrices), shuffled for thinning
 cells = collections.defaultdict(lambda: collections.defaultdict(list))
 boxes = {}

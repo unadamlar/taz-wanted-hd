@@ -649,6 +649,9 @@ ZOO_FRUIT_TREES = dict(canopies=("zoohub/textures/safarifruitree2a", "zoohub/tex
                        centres=((-6440.0, -4660.0), (-4900.0, -5930.0)), spread=0.95)  # replace the two low-poly orchard trees, their capture bounds
 ZOO_PAVING = (dict(kind="patio", label="zoohub/textures/zoohubpath7"),  # brick lawn in front of the keeper's cottage
               dict(kind="edging", label="zoohub/textures/zoohubpath8"))  # brick lining round the tree garden
+# The zoo's destructible trees are drawn as a permanent stump and a removable leafy top in placed chunks (spin destroys the top).
+ZOO_SOLID_TREES = dict(base=("zoohub/textures/safwarmwoodposttop", "zoohub/textures/tazwood02a"),
+                       canopy=("zoohub/textures/tazfern05", "zoohub/textures/tazfern05a"))
 
 LEVELS = {
     "zoohub": dict(scene=3, pak="zoohub", blend="zoohub.blend", out="pass5", captures=("world-hero.bin", "world-sweep.bin"), rules=ZOO_RULES, hand=ZOO_HAND, look=ZOO_LOOK,
@@ -1000,7 +1003,8 @@ for _wall in ("ruin03", "ruin05", "tempwall"):
     LEVELS["frontend"]["rebuilt_regions"]["frontend/textures/" + _wall] = dict(
         bounds=((-4400, -550, 0), (-2000, 550, 1900)), fill=(0.68, 0.53, 0.66))
 LEVELS["frontend"]["look"]["grade"]["bloom"] = 0.0
-LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_keep=ZOO_REBUILT_KEEP, fruit_trees=ZOO_FRUIT_TREES, paving=ZOO_PAVING)
+LEVELS["zoohub"].update(buildings=ZOO_BUILDINGS, rebuilt=ZOO_REBUILT, rebuilt_keep=ZOO_REBUILT_KEEP, fruit_trees=ZOO_FRUIT_TREES, paving=ZOO_PAVING,
+                        solid_trees=ZOO_SOLID_TREES)
 
 # Clear the painted teeth at the ground-level joins. The solid path surfaces and decorative trim use their own rules.
 for _level, _kind, _names in (

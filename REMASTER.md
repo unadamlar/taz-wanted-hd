@@ -23,7 +23,11 @@ zoo hub). It is loose reference: do what looks best for this game, never chase a
   toward the EXIT and back toward the gate, low-wall close-ups, looking up, exterior and above; F11 to HD and Original
   and back, F5/F9, scene 29 load and a look reload had no crash or assert. Report:
   `extracted/look/reports/safari-roof/` (`v6/` final screenshots, `notes.md`).
-
+- Zoo destructible trees fixed (2026-12-19). The 19 spin-destroyed trees in the hub are placed stump and canopy
+  chunks; static kit-tree replacements stayed after a tree broke and old stump textures leaked under them. A kit
+  tree and a new bark stump are now drawn as `solid` replacements keyed to the game's canopy and stump draw chunks,
+  so breaking a tree removes its kit tree and leaves the stump. Verified in the Tutorial 1 garden (intact, broken,
+  F11 cycles); report and images in `extracted/look/reports/zoo-solid-trees/`.
 - F11 coverage (2026-12-13). The Tasmania intro (34) and Zoo new-game story (35) have their own
   lighting, shadows, surface detail and glow. Materials stay in each moving set's coordinates.
   Tasmania uses seven space panels. Three use Planet X artwork under the intro's texture names.
