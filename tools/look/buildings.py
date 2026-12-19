@@ -2298,6 +2298,17 @@ def city_skyline(cfg):
     for fi, (cx, cy, hx, hy, zt, kind) in enumerate(far):
         bounds = ((cx - hx) * K, (cx + hx) * K, (cy - hy) * K, (cy + hy) * K)
         tower(bounds, zt * K, 5000 + fi * 19, kind, tallest=(fi % 5 == 0))
+    # a deeper, denser distant district: smaller buildings in a broad ring behind the captured skyline,
+    # filling the horizon gaps with layered mid-rise towers and occasional slender spires
+    rng = np.random.default_rng(733)
+    for k in range(38):
+        ang = -math.pi + 2.0 * math.pi * (k + rng.uniform(-0.22, 0.22)) / 38
+        rad = rng.uniform(165.0, 270.0)
+        cx, cy = math.cos(ang) * rad, math.sin(ang) * rad
+        hx, hy = rng.uniform(4.3, 7.6), rng.uniform(4.3, 7.6)
+        zt = rng.uniform(22.0, 49.0) * (0.86 + 0.18 * (rad - 165.0) / 105.0)  # distant tops a little higher so the band reads
+        bounds = ((cx - hx) * K, (cx + hx) * K, (cy - hy) * K, (cy + hy) * K)
+        tower(bounds, zt * K, 8000 + k * 23, "cool" if k % 2 else "warm", tallest=(k % 7 == 0))
     return M.done()
 
 
